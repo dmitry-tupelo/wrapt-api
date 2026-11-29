@@ -1,10 +1,12 @@
 import { createLoggerParams } from '@app/common';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoggerModule } from 'nestjs-pino';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ApiEnv, apiEnvSchema } from './config/env.js';
+import { createTypeOrmOptions } from './database/typeorm.options.js';
 
 @Module({
   imports: [
@@ -18,6 +20,17 @@ import { ApiEnv, apiEnvSchema } from './config/env.js';
         createLoggerParams({
           NODE_ENV: config.get('NODE_ENV', { infer: true }),
           LOG_LEVEL: config.get('LOG_LEVEL', { infer: true }),
+        }),
+    }),
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<ApiEnv, true>) =>
+        createTypeOrmOptions({
+          POSTGRES_DB: config.get('POSTGRES_DB', { infer: true }),
+          POSTGRES_HOST: config.get('POSTGRES_HOST', { infer: true }),
+          POSTGRES_PORT: config.get('POSTGRES_PORT', { infer: true }),
+          POSTGRES_USER: config.get('POSTGRES_USER', { infer: true }),
+          POSTGRES_PASSWORD: config.get('POSTGRES_PASSWORD', { infer: true }),
         }),
     }),
   ],
