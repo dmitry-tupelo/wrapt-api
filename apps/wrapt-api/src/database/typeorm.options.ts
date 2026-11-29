@@ -1,4 +1,5 @@
 import type { DataSourceOptions } from 'typeorm';
+import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { ApiEnv } from '../config/env.js';
 
 export const createTypeOrmOptions = (
@@ -19,5 +20,9 @@ export const createTypeOrmOptions = (
     password: env.POSTGRES_PASSWORD,
     database: env.POSTGRES_DB,
     synchronize: false,
+    // TODO: replace with our own SnakeNamingStrategy (extends DefaultNamingStrategy);
+    // this package is unmaintained since 2022 and only declares TypeORM 0.2/0.3 support,
+    // it is installed via "overrides" in package.json.
+    namingStrategy: new SnakeNamingStrategy(),
   } satisfies DataSourceOptions;
 };
