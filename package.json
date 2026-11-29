@@ -27,7 +27,7 @@
     "migration:run": "npm run typeorm -- migration:run -d apps/wrapt-api/src/database/data-source.ts",
     "migration:revert": "npm run typeorm -- migration:revert -d apps/wrapt-api/src/database/data-source.ts",
     "migration:generate": "npm run typeorm -- migration:generate -d apps/wrapt-api/src/database/data-source.ts",
-    "migration:create": "npm run typeorm -- migration:create -d apps/wrapt-api/src/database/data-source.ts"
+    "migration:create": "npm run typeorm -- migration:create"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
