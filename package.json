@@ -21,7 +21,13 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "typeorm": "tsx --tsconfig tsconfig.spec.json ./node_modules/typeorm/cli.js",
+    "migration:show": "npm run typeorm -- migration:show -d apps/wrapt-api/src/database/data-source.ts",
+    "migration:run": "npm run typeorm -- migration:run -d apps/wrapt-api/src/database/data-source.ts",
+    "migration:revert": "npm run typeorm -- migration:revert -d apps/wrapt-api/src/database/data-source.ts",
+    "migration:generate": "npm run typeorm -- migration:generate -d apps/wrapt-api/src/database/data-source.ts",
+    "migration:create": "npm run typeorm -- migration:create -d apps/wrapt-api/src/database/data-source.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -62,6 +68,7 @@
     "source-map-support": "^0.5.21",
     "supertest": "^7.0.0",
     "tsconfig-paths-webpack-plugin": "^4.2.0",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
     "vitest": "^4.1.2",
