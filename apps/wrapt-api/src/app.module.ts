@@ -1,4 +1,5 @@
 import { createLoggerParams } from '@app/common';
+import { AuthenticationModule } from '@nestjs/authentication';
 import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_PIPE } from '@nestjs/core';
@@ -38,6 +39,7 @@ import { UsersModule } from './users/users.module.js';
         autoLoadEntities: true,
       }),
     }),
+    AuthenticationModule.forRoot(),
     UsersModule,
   ],
   controllers: [AppController],
