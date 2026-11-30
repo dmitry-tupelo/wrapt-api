@@ -1,11 +1,27 @@
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { AppModule } from './../src/app.module.js';
+import { DataSource } from 'typeorm';
+import { startTestDatabase } from './utils/test-database.js';
 
 describe('AppController (e2e)', () => {
+  let database: StartedPostgreSqlContainer;
+  let AppModule: typeof import('./../src/app.module.js').AppModule;
   let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    database = await startTestDatabase();
+    // Imported only after the test database is up: ConfigModule.forRoot() reads
+    // process.env when app.module.ts is evaluated, so a static import at the top
+    // would capture the local .env database instead of the container.
+    ({ AppModule } = await import('./../src/app.module.js'));
+  });
+
+  afterAll(async () => {
+    await database.stop();
+  });
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -14,6 +30,20 @@ describe('AppController (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     await app.init();
+  });
+
+  it('connects to the test database with migrations applied', async () => {
+    const dataSource = app.get(DataSource);
+
+    const [{ name }] = await dataSource.query<{ name: string }[]>(
+      'SELECT current_database() AS name',
+    );
+    expect(name).toBe(database.getDatabase());
+
+    const citext = await dataSource.query(
+      `SELECT 1 FROM pg_extension WHERE extname = 'citext'`,
+    );
+    expect(citext).toHaveLength(1);
   });
 
   it('/ (GET)', () => {
