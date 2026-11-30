@@ -7,6 +7,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ApiEnv, apiEnvSchema } from './config/env.js';
 import { createTypeOrmOptions } from './database/typeorm.options.js';
+import { UsersModule } from './users/users.module.js';
 
 @Module({
   imports: [
@@ -24,15 +25,19 @@ import { createTypeOrmOptions } from './database/typeorm.options.js';
     }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService<ApiEnv, true>) =>
-        createTypeOrmOptions({
+      useFactory: (config: ConfigService<ApiEnv, true>) => ({
+        ...createTypeOrmOptions({
           POSTGRES_DB: config.get('POSTGRES_DB', { infer: true }),
           POSTGRES_HOST: config.get('POSTGRES_HOST', { infer: true }),
           POSTGRES_PORT: config.get('POSTGRES_PORT', { infer: true }),
           POSTGRES_USER: config.get('POSTGRES_USER', { infer: true }),
           POSTGRES_PASSWORD: config.get('POSTGRES_PASSWORD', { infer: true }),
         }),
+        // Nest-only option: register every entity from TypeOrmModule.forFeature()
+        autoLoadEntities: true,
+      }),
     }),
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [AppService],
