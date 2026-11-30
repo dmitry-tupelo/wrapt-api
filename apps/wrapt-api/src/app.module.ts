@@ -7,6 +7,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoggerModule } from 'nestjs-pino';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
 import { ApiEnv, apiEnvSchema } from './config/env.js';
 import { createTypeOrmOptions } from './database/typeorm.options.js';
 import { UsersModule } from './users/users.module.js';
@@ -40,6 +41,7 @@ import { UsersModule } from './users/users.module.js';
       }),
     }),
     AuthenticationModule.forRoot(),
+    AuthModule,
     UsersModule,
   ],
   controllers: [AppController],
