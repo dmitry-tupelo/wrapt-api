@@ -114,4 +114,39 @@ describe('TypeOrmSessionStore (contract)', () => {
   it.each(cases.map((c) => [c.name, c] as const))('%s', async (_name, c) => {
     await c.run();
   });
+
+  // The contract allows a store that never prunes ("gone, or still past its
+  // expiry"); this one does, and this case fails without it.
+  it("createSession() deletes the user's sessions past their absolute expiry", async () => {
+    const store = new TypeOrmSessionStore(
+      dataSource.getRepository(Session),
+      new AuthenticationStorage(),
+    );
+    const user = await dataSource.getRepository(User).save({
+      email: `${randomUUID()}@example.test`,
+      passwordHash: 'unused',
+    });
+    const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 12, minutes));
+    const session = (overrides: Partial<SessionRecord>): SessionRecord => ({
+      id: randomUUID(),
+      userId: user.id,
+      createdAt: at(0),
+      lastActiveAt: at(0),
+      expiresAt: at(60),
+      ...overrides,
+    });
+    // Idle since it was created, but still within its absolute expiry.
+    const idle = session({ expiresAt: at(60) });
+    const expired = session({ expiresAt: at(5) });
+    await store.createSession(idle);
+    await store.createSession(expired);
+
+    // A new sign-in at 12:10, by the package's clock, not the database's.
+    await store.createSession(
+      session({ createdAt: at(10), lastActiveAt: at(10) }),
+    );
+
+    expect(await store.getSession(expired.id)).toBeUndefined();
+    expect(await store.getSession(idle.id)).toEqual(idle);
+  });
 });

@@ -33,6 +33,10 @@ export class TypeOrmSessionStore implements SessionStore {
   }
 
   async createSession(record: SessionRecord): Promise<void> {
+    await this.sessions.delete({
+      userId: record.userId,
+      expiresAt: LessThan(record.createdAt),
+    });
     await this.sessions.insert({
       ...record,
       // TypeORM's insert typing can't express Record<string, unknown> for a jsonb column
