@@ -74,6 +74,34 @@ describe('auth (e2e)', () => {
       .query('SELECT password_hash FROM users WHERE email = $1', [email]);
   }
 
+  function signOut(cookie?: string) {
+    const call = request(app.getHttpServer()).post('/auth/sign-out');
+    return cookie ? call.set('Cookie', cookie) : call;
+  }
+
+  function signOutAll(cookie?: string) {
+    const call = request(app.getHttpServer()).post('/auth/sign-out-all');
+    return cookie ? call.set('Cookie', cookie) : call;
+  }
+
+  async function countSessions(userId: string): Promise<number> {
+    const [{ count }]: { count: number }[] = await app
+      .get(DataSource)
+      .query('SELECT count(*)::int AS count FROM sessions WHERE user_id = $1', [
+        userId,
+      ]);
+    return count;
+  }
+
+  // Signs an existing user in once more: another browser, another session.
+  // Returns the cookie as `name=value`, ready for a Cookie header.
+  async function signInCookie(email: string): Promise<string> {
+    const response = await signIn({ email, password: PASSWORD }).expect(200);
+    const cookie = sessionSetCookie(response)?.split(';')[0];
+    if (!cookie) throw new Error('sign-in did not set the session cookie');
+    return cookie;
+  }
+
   // Registers a fresh user, signs in, and returns the user and the cookie
   // (`name=value`, ready for a Cookie header).
   async function signedInUser() {
@@ -81,10 +109,28 @@ describe('auth (e2e)', () => {
     const { body: user } = await signUp({ email, password: PASSWORD }).expect(
       201,
     );
-    const response = await signIn({ email, password: PASSWORD }).expect(200);
-    const cookie = sessionSetCookie(response)?.split(';')[0];
-    if (!cookie) throw new Error('sign-in did not set the session cookie');
+    const cookie = await signInCookie(email);
     return { user: user as { id: string; email: string }, cookie };
+  }
+
+  // The browser drops a cookie only for a Set-Cookie with the same name, domain
+  // and path and an expiry in the past. A __Host- cookie is also accepted only
+  // with Secure, Path=/ and no Domain, so a clearing header without them would
+  // be ignored and leave the old cookie in place.
+  function expectSessionCookieCleared(response: request.Response): void {
+    const cookie = sessionSetCookie(response);
+    expect(cookie).toBeDefined();
+    expect(cookie).toMatch(new RegExp(`^${SESSION_COOKIE}=;`));
+    expect(cookie).toMatch(/;\s*Path=\/(;|$)/i);
+    expect(cookie).toMatch(/;\s*Secure/i);
+    expect(cookie).not.toMatch(/;\s*Domain=/i);
+
+    const maxAge = /;\s*Max-Age=(-?\d+)/i.exec(cookie!)?.[1];
+    const expires = /;\s*Expires=([^;]+)/i.exec(cookie!)?.[1];
+    const expired =
+      (maxAge !== undefined && Number(maxAge) <= 0) ||
+      (expires !== undefined && Date.parse(expires) <= Date.now());
+    expect(expired).toBe(true);
   }
 
   describe('POST /auth/sign-up', () => {
@@ -253,6 +299,75 @@ describe('auth (e2e)', () => {
 
     it('answers 401 for a session cookie the server never issued', async () => {
       await me(`${SESSION_COOKIE}=not-a-real-session`).expect(401);
+    });
+  });
+
+  describe('POST /auth/sign-out', () => {
+    it('ends the session on the server and clears the cookie', async () => {
+      const { user, cookie } = await signedInUser();
+      await me(cookie).expect(200);
+
+      const response = await signOut(cookie).expect(204);
+
+      expect(response.text).toBe('');
+      expectSessionCookieCleared(response);
+      // Not just a cleared cookie: a copy of the old one no longer works.
+      await me(cookie).expect(401);
+      expect(await countSessions(user.id)).toBe(0);
+    });
+
+    it('ends only this browser session, not the other ones of the user', async () => {
+      const { user, cookie } = await signedInUser();
+      const otherBrowser = await signInCookie(user.email);
+
+      await signOut(cookie).expect(204);
+
+      await me(cookie).expect(401);
+      await me(otherBrowser).expect(200);
+      expect(await countSessions(user.id)).toBe(1);
+    });
+
+    it('answers 401 without a session', async () => {
+      await signOut().expect(401);
+    });
+
+    it('answers 401 for a session that was already ended', async () => {
+      const { cookie } = await signedInUser();
+      await signOut(cookie).expect(204);
+
+      await signOut(cookie).expect(401);
+    });
+  });
+
+  describe('POST /auth/sign-out-all', () => {
+    it('ends every session of the user, this one included, and clears the cookie', async () => {
+      const { user, cookie } = await signedInUser();
+      const otherBrowser = await signInCookie(user.email);
+      expect(await countSessions(user.id)).toBe(2);
+
+      const response = await signOutAll(cookie).expect(204);
+
+      expect(response.text).toBe('');
+      expectSessionCookieCleared(response);
+      await me(cookie).expect(401);
+      await me(otherBrowser).expect(401);
+      expect(await countSessions(user.id)).toBe(0);
+    });
+
+    // The user id comes from the session, never from the request, so one
+    // user cannot sign another one out.
+    it('leaves the sessions of other users alone', async () => {
+      const alice = await signedInUser();
+      const bob = await signedInUser();
+
+      await signOutAll(alice.cookie).expect(204);
+
+      await me(bob.cookie).expect(200);
+      expect(await countSessions(bob.user.id)).toBe(1);
+    });
+
+    it('answers 401 without a session', async () => {
+      await signOutAll().expect(401);
     });
   });
 });
