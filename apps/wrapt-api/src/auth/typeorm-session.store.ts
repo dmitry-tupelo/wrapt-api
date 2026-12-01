@@ -46,13 +46,15 @@ export class TypeOrmSessionStore implements SessionStore {
       { lastActiveAt },
     );
   }
-  deleteSession(id: string): Promise<boolean> {
-    throw new Error('Method not implemented.');
+  async deleteSession(id: string): Promise<boolean> {
+    const result = await this.sessions.delete({ id });
+    return (result.affected ?? 0) > 0;
   }
-  listUserSessions(userId: string): Promise<SessionRecord[]> {
-    throw new Error('Method not implemented.');
+  async listUserSessions(userId: string): Promise<SessionRecord[]> {
+    const rows = await this.sessions.findBy({ userId });
+    return rows.map((item) => toSession(item));
   }
-  deleteUserSessions(userId: string): Promise<void> {
-    throw new Error('Method not implemented.');
+  async deleteUserSessions(userId: string): Promise<void> {
+    await this.sessions.delete({ userId });
   }
 }
