@@ -7,6 +7,7 @@ import { UsersService } from './users.service.js';
 
 const EMAIL = 'masha@example.com';
 const PASSWORD_HASH = '$scrypt$fake-hash';
+const USER_ID = '01a22e0e-7f79-77f5-a89a-64e31096a4f0';
 
 // The shape pg gives TypeORM: an Error with the SQLSTATE in `code`.
 function queryFailed(code: string): QueryFailedError {
@@ -16,7 +17,12 @@ function queryFailed(code: string): QueryFailedError {
 
 describe('UsersService', () => {
   // Only what UsersService calls; create() builds an entity, save() is the insert.
-  const repository = { create: vi.fn(), save: vi.fn() };
+  const repository = {
+    create: vi.fn(),
+    save: vi.fn(),
+    findOneBy: vi.fn(),
+    update: vi.fn(),
+  };
   let service: UsersService;
 
   beforeEach(async () => {
@@ -79,6 +85,75 @@ describe('UsersService', () => {
       repository.save.mockRejectedValue(failure);
 
       await expect(service.create(EMAIL, PASSWORD_HASH)).rejects.toBe(failure);
+    });
+  });
+
+  describe('findCredentialsByEmail', () => {
+    it('returns null when no user has this email', async () => {
+      repository.findOneBy.mockResolvedValue(null);
+
+      await expect(service.findCredentialsByEmail(EMAIL)).resolves.toBeNull();
+      expect(repository.findOneBy).toHaveBeenCalledWith({ email: EMAIL });
+    });
+
+    it('returns the user without the hash, and the hash next to it', async () => {
+      const createdAt = new Date('2026-11-30T12:00:00Z');
+      repository.findOneBy.mockResolvedValue({
+        id: USER_ID,
+        email: EMAIL,
+        passwordHash: PASSWORD_HASH,
+        createdAt,
+        updatedAt: createdAt,
+      });
+
+      const credentials = await service.findCredentialsByEmail(EMAIL);
+
+      // toEqual fails on extra keys, so a hash leaking into `user` is caught.
+      expect(credentials).toEqual({
+        user: { id: USER_ID, email: EMAIL, createdAt },
+        passwordHash: PASSWORD_HASH,
+      });
+    });
+  });
+
+  describe('findUserById', () => {
+    it('returns null when no user has this id', async () => {
+      repository.findOneBy.mockResolvedValue(null);
+
+      await expect(service.findUserById(USER_ID)).resolves.toBeNull();
+      expect(repository.findOneBy).toHaveBeenCalledWith({ id: USER_ID });
+    });
+
+    it('returns the user without the hash', async () => {
+      const createdAt = new Date('2026-11-30T12:00:00Z');
+      repository.findOneBy.mockResolvedValue({
+        id: USER_ID,
+        email: EMAIL,
+        passwordHash: PASSWORD_HASH,
+        createdAt,
+        updatedAt: createdAt,
+      });
+
+      // toEqual fails on extra keys, so a leaked passwordHash is caught.
+      await expect(service.findUserById(USER_ID)).resolves.toEqual({
+        id: USER_ID,
+        email: EMAIL,
+        createdAt,
+      });
+    });
+  });
+
+  describe('updatePasswordHash', () => {
+    it('updates only the row with this id', async () => {
+      repository.update.mockResolvedValue({ affected: 1 });
+
+      await service.updatePasswordHash(USER_ID, PASSWORD_HASH);
+
+      // First argument picks the rows, second is what gets written.
+      expect(repository.update).toHaveBeenCalledWith(
+        { id: USER_ID },
+        { passwordHash: PASSWORD_HASH },
+      );
     });
   });
 });

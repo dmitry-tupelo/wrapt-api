@@ -1,15 +1,44 @@
-import { Public } from '@nestjs/authentication';
-import { Body, Controller, Post } from '@nestjs/common';
+import { CurrentUser, Public, SignInService } from '@nestjs/authentication';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { UserView } from '../users/users.service.js';
 import { AuthService } from './auth.service.js';
+import { SignInDto } from './dto/sign-in.dto.js';
 import { SignUpDto } from './dto/sign-up.dto.js';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly signInService: SignInService,
+  ) {}
 
   @Public()
   @Post('sign-up')
   signUp(@Body() dto: SignUpDto) {
-    return this.auth.signUp(dto);
+    return this.authService.signUp(dto);
+  }
+
+  @Public()
+  @Post('sign-in')
+  @HttpCode(200)
+  async signIn(@Body() dto: SignInDto) {
+    const user = await this.authService.signIn(dto);
+    if (!user) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+    await this.signInService.signIn(user.id, { method: 'password' });
+    return user;
+  }
+
+  @Get('me')
+  me(@CurrentUser() user: UserView) {
+    return user;
   }
 }

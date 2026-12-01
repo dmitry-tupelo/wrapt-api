@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 import { startTestDatabase } from './utils/test-database.js';
 
 const PASSWORD = 'correct horse battery';
+const SESSION_COOKIE = '__Host-sid';
 
 // The database is shared by every test in this file: a unique email per test
 // keeps them independent of each other and of the order they run in.
@@ -16,7 +17,16 @@ function uniqueEmail(): string {
   return `user-${randomUUID()}@example.com`;
 }
 
-describe('POST /auth/sign-up (e2e)', () => {
+// The full Set-Cookie line of the session cookie, or undefined.
+function sessionSetCookie(response: request.Response): string | undefined {
+  const header = response.headers['set-cookie'] as unknown as
+    string[] | undefined;
+  return header?.find((line) => line.startsWith(`${SESSION_COOKIE}=`));
+}
+
+// One app and one database for every auth route: starting a Postgres
+// container is the slow part, so the file pays for it once.
+describe('auth (e2e)', () => {
   let database: StartedPostgreSqlContainer;
   let app: INestApplication<App>;
 
@@ -45,6 +55,17 @@ describe('POST /auth/sign-up (e2e)', () => {
     return request(app.getHttpServer()).post('/auth/sign-up').send(body);
   }
 
+  function signIn(body: object) {
+    return request(app.getHttpServer()).post('/auth/sign-in').send(body);
+  }
+
+  // The cookie is sent by hand rather than through request.agent(): the
+  // session cookie is Secure, and an agent keeps it to itself over plain HTTP.
+  function me(cookie?: string) {
+    const call = request(app.getHttpServer()).get('/auth/me');
+    return cookie ? call.set('Cookie', cookie) : call;
+  }
+
   async function findStoredUsers(
     email: string,
   ): Promise<{ password_hash: string }[]> {
@@ -53,67 +74,159 @@ describe('POST /auth/sign-up (e2e)', () => {
       .query('SELECT password_hash FROM users WHERE email = $1', [email]);
   }
 
-  it('creates a user without signing in and returns it without the password hash', async () => {
+  // Registers a fresh user, signs in, and returns the user and the cookie
+  // (`name=value`, ready for a Cookie header).
+  async function signedInUser() {
     const email = uniqueEmail();
-
-    const response = await signUp({ email, password: PASSWORD }).expect(201);
-
-    // Exact shape: fails on any extra field, whatever it is called.
-    expect(response.body).toEqual({
-      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-      email,
-      createdAt: expect.any(String),
-    });
-  });
-
-  it('stores a scrypt hash, never the password itself', async () => {
-    const email = uniqueEmail();
-
-    await signUp({ email, password: PASSWORD }).expect(201);
-
-    const [stored] = await findStoredUsers(email);
-    expect(stored.password_hash).not.toContain(PASSWORD);
-    expect(stored.password_hash).toMatch(/^\$scrypt\$/);
-  });
-
-  it('answers 409 when the email is already registered', async () => {
-    const email = uniqueEmail();
-    await signUp({ email, password: PASSWORD }).expect(201);
-
-    const response = await signUp({
-      email,
-      password: 'another password',
-    }).expect(409);
-
-    expect(response.body).toMatchObject({
-      statusCode: 409,
-      message: 'Email is already registered',
-    });
-    expect(await findStoredUsers(email)).toHaveLength(1);
-  });
-
-  it('treats emails that differ only in case as the same (citext)', async () => {
-    const email = uniqueEmail();
-    await signUp({ email, password: PASSWORD }).expect(201);
-
-    await signUp({ email: email.toUpperCase(), password: PASSWORD }).expect(
-      409,
+    const { body: user } = await signUp({ email, password: PASSWORD }).expect(
+      201,
     );
+    const response = await signIn({ email, password: PASSWORD }).expect(200);
+    const cookie = sessionSetCookie(response)?.split(';')[0];
+    if (!cookie) throw new Error('sign-in did not set the session cookie');
+    return { user: user as { id: string; email: string }, cookie };
+  }
+
+  describe('POST /auth/sign-up', () => {
+    it('creates a user without signing in and returns it without the password hash', async () => {
+      const email = uniqueEmail();
+
+      const response = await signUp({ email, password: PASSWORD }).expect(201);
+
+      // Exact shape: fails on any extra field, whatever it is called.
+      expect(response.body).toEqual({
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        email,
+        createdAt: expect.any(String),
+      });
+      expect(sessionSetCookie(response)).toBeUndefined();
+    });
+
+    it('stores a scrypt hash, never the password itself', async () => {
+      const email = uniqueEmail();
+
+      await signUp({ email, password: PASSWORD }).expect(201);
+
+      const [stored] = await findStoredUsers(email);
+      expect(stored.password_hash).not.toContain(PASSWORD);
+      expect(stored.password_hash).toMatch(/^\$scrypt\$/);
+    });
+
+    it('answers 409 when the email is already registered', async () => {
+      const email = uniqueEmail();
+      await signUp({ email, password: PASSWORD }).expect(201);
+
+      const response = await signUp({
+        email,
+        password: 'another password',
+      }).expect(409);
+
+      expect(response.body).toMatchObject({
+        statusCode: 409,
+        message: 'Email is already registered',
+      });
+      expect(await findStoredUsers(email)).toHaveLength(1);
+    });
+
+    it('treats emails that differ only in case as the same (citext)', async () => {
+      const email = uniqueEmail();
+      await signUp({ email, password: PASSWORD }).expect(201);
+
+      await signUp({ email: email.toUpperCase(), password: PASSWORD }).expect(
+        409,
+      );
+    });
+
+    it.each([
+      ['a too short password', { email: uniqueEmail(), password: 'short' }],
+      ['an invalid email', { email: 'not-an-email', password: PASSWORD }],
+      ['a missing password', { email: uniqueEmail() }],
+      [
+        'an unknown field',
+        { email: uniqueEmail(), password: PASSWORD, role: 'admin' },
+      ],
+    ])('answers 400 and creates nothing for %s', async (_case, body) => {
+      await signUp(body).expect(400);
+
+      if ('email' in body) {
+        expect(await findStoredUsers(body.email)).toHaveLength(0);
+      }
+    });
   });
 
-  it.each([
-    ['a too short password', { email: uniqueEmail(), password: 'short' }],
-    ['an invalid email', { email: 'not-an-email', password: PASSWORD }],
-    ['a missing password', { email: uniqueEmail() }],
-    [
-      'an unknown field',
-      { email: uniqueEmail(), password: PASSWORD, role: 'admin' },
-    ],
-  ])('answers 400 and creates nothing for %s', async (_case, body) => {
-    await signUp(body).expect(400);
+  describe('POST /auth/sign-in', () => {
+    it('answers 200 with the user and sets a hardened session cookie', async () => {
+      const email = uniqueEmail();
+      const { body: user } = await signUp({ email, password: PASSWORD }).expect(
+        201,
+      );
 
-    if ('email' in body) {
-      expect(await findStoredUsers(body.email)).toHaveLength(0);
-    }
+      const response = await signIn({ email, password: PASSWORD }).expect(200);
+
+      expect(response.body).toEqual(user);
+      const cookie = sessionSetCookie(response);
+      expect(cookie).toBeDefined();
+      expect(cookie).toMatch(/;\s*HttpOnly/i);
+      expect(cookie).toMatch(/;\s*Secure/i);
+      expect(cookie).toMatch(/;\s*SameSite=Lax/i);
+    });
+
+    it('accepts the email in another case (citext)', async () => {
+      const email = uniqueEmail();
+      await signUp({ email, password: PASSWORD }).expect(201);
+
+      await signIn({ email: email.toUpperCase(), password: PASSWORD }).expect(
+        200,
+      );
+    });
+
+    it('answers a wrong password and an unknown email the same way, with no cookie', async () => {
+      const email = uniqueEmail();
+      await signUp({ email, password: PASSWORD }).expect(201);
+
+      const wrongPassword = await signIn({
+        email,
+        password: 'not the password',
+      }).expect(401);
+      const unknownEmail = await signIn({
+        email: uniqueEmail(),
+        password: 'not the password',
+      }).expect(401);
+
+      expect(wrongPassword.body).toEqual(unknownEmail.body);
+      expect(wrongPassword.body).toMatchObject({
+        message: 'Invalid email or password',
+      });
+      expect(sessionSetCookie(wrongPassword)).toBeUndefined();
+      expect(sessionSetCookie(unknownEmail)).toBeUndefined();
+    });
+
+    it.each([
+      ['an invalid email', { email: 'not-an-email', password: PASSWORD }],
+      ['a missing password', { email: uniqueEmail() }],
+    ])('answers 400 for %s', async (_case, body) => {
+      await signIn(body).expect(400);
+    });
+  });
+
+  describe('GET /auth/me', () => {
+    // The one test that needs every piece at once: sign-in creates the
+    // session, SessionAuth is registered with the guard and loads the user
+    // by the session's userId.
+    it('returns the signed-in user for the session cookie', async () => {
+      const { user, cookie } = await signedInUser();
+
+      const response = await me(cookie).expect(200);
+
+      expect(response.body).toEqual(user);
+    });
+
+    it('answers 401 without a cookie', async () => {
+      await me().expect(401);
+    });
+
+    it('answers 401 for a session cookie the server never issued', async () => {
+      await me(`${SESSION_COOKIE}=not-a-real-session`).expect(401);
+    });
   });
 });
