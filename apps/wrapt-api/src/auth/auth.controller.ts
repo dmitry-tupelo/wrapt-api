@@ -41,4 +41,16 @@ export class AuthController {
   me(@CurrentUser() user: UserView) {
     return user;
   }
+
+  @Post('sign-out')
+  @HttpCode(204)
+  async signOut(): Promise<void> {
+    await this.signInService.signOut();
+  }
+
+  @Post('sign-out-all')
+  @HttpCode(204)
+  async signOutAll(@CurrentUser() user: UserView): Promise<void> {
+    await this.signInService.signOutEverywhere(user.id);
+  }
 }
