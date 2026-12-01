@@ -5,7 +5,7 @@ import {
 } from '@nestjs/authentication';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryDeepPartialEntity, Repository } from 'typeorm';
+import { LessThan, QueryDeepPartialEntity, Repository } from 'typeorm';
 import { Session } from './session.entity.js';
 
 function toSession(session: Session): SessionRecord {
@@ -40,8 +40,11 @@ export class TypeOrmSessionStore implements SessionStore {
         QueryDeepPartialEntity<Record<string, unknown>> | undefined,
     });
   }
-  touchSession(id: string, lastActiveAt: Date): Promise<void> {
-    throw new Error('Method not implemented.');
+  async touchSession(id: string, lastActiveAt: Date): Promise<void> {
+    await this.sessions.update(
+      { id, lastActiveAt: LessThan(lastActiveAt) },
+      { lastActiveAt },
+    );
   }
   deleteSession(id: string): Promise<boolean> {
     throw new Error('Method not implemented.');
