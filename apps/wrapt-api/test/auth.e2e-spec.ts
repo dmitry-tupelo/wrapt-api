@@ -221,6 +221,32 @@ describe('auth (e2e)', () => {
       expect(response.body).toEqual(user);
     });
 
+    // The session lives in Postgres (TypeOrmSessionStore), not in the
+    // process: one row per sign-in, keyed by a hash of the cookie token.
+    it('stores the session in the sessions table, never the cookie token itself', async () => {
+      const { user, cookie } = await signedInUser();
+      const token = cookie.slice(`${SESSION_COOKIE}=`.length);
+
+      const rows: { id: string }[] = await app
+        .get(DataSource)
+        .query('SELECT id FROM sessions WHERE user_id = $1', [user.id]);
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0].id).not.toBe(token);
+      expect(rows[0].id).not.toContain(token);
+    });
+
+    it('answers 401 once the session row is gone', async () => {
+      const { user, cookie } = await signedInUser();
+      await me(cookie).expect(200);
+
+      await app
+        .get(DataSource)
+        .query('DELETE FROM sessions WHERE user_id = $1', [user.id]);
+
+      await me(cookie).expect(401);
+    });
+
     it('answers 401 without a cookie', async () => {
       await me().expect(401);
     });
