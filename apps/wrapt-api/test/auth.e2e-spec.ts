@@ -176,8 +176,8 @@ describe('auth (e2e)', () => {
       }).expect(409);
 
       expect(response.body).toMatchObject({
-        statusCode: 409,
-        message: 'Email is already registered',
+        status: 409,
+        detail: 'Email is already registered',
       });
       expect(await findStoredUsers(email)).toHaveLength(1);
     });
@@ -247,9 +247,13 @@ describe('auth (e2e)', () => {
         password: 'not the password',
       }).expect(401);
 
-      expect(wrongPassword.body).toEqual(unknownEmail.body);
+      // Same body apart from requestId, which is unique to every request
+      expect({ ...wrongPassword.body, requestId: null }).toEqual({
+        ...unknownEmail.body,
+        requestId: null,
+      });
       expect(wrongPassword.body).toMatchObject({
-        message: 'Invalid email or password',
+        detail: 'Invalid email or password',
       });
       expect(sessionSetCookie(wrongPassword)).toBeUndefined();
       expect(sessionSetCookie(unknownEmail)).toBeUndefined();
