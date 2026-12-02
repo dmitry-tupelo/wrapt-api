@@ -10,6 +10,9 @@ import { startTestDatabase } from './utils/test-database.js';
 
 const PASSWORD = 'correct horse battery';
 const SESSION_COOKIE = '__Host-sid';
+// The web app: another origin than the API, but trusted with the session cookie.
+const TRUSTED_ORIGIN = 'https://wrapt.app';
+const EVIL_ORIGIN = 'https://evil.example';
 
 // The database is shared by every test in this file: a unique email per test
 // keeps them independent of each other and of the order they run in.
@@ -32,6 +35,8 @@ describe('auth (e2e)', () => {
 
   beforeAll(async () => {
     database = await startTestDatabase();
+    // Set here, not taken from .env, so the CSRF tests know the trusted list.
+    process.env.TRUSTED_ORIGINS = TRUSTED_ORIGIN;
     // Imported only after the test database is up: ConfigModule.forRoot() reads
     // process.env when app.module.ts is evaluated.
     const { AppModule } = await import('./../src/app.module.js');
@@ -368,6 +373,108 @@ describe('auth (e2e)', () => {
 
     it('answers 401 without a session', async () => {
       await signOutAll().expect(401);
+    });
+  });
+
+  // A page on another origin makes the user's browser send a request with the
+  // session cookie attached (CSRF). The browser says where the request comes
+  // from in Origin and, on HTTPS and localhost, in Sec-Fetch-Site; supertest
+  // sends neither, so each test sets them the way a browser would.
+  describe('cross-origin requests (CSRF)', () => {
+    function fromBrowser(
+      call: request.Test,
+      origin: string,
+      site?: 'same-origin' | 'same-site' | 'cross-site',
+    ) {
+      call.set('Origin', origin);
+      return site ? call.set('Sec-Fetch-Site', site) : call;
+    }
+
+    it.each([
+      ['Origin only (old browser or plain HTTP)', undefined],
+      ['Sec-Fetch-Site: cross-site', 'cross-site' as const],
+    ])(
+      'ignores the cookie on a write from another site: %s',
+      async (_case, site) => {
+        const { user, cookie } = await signedInUser();
+
+        await fromBrowser(signOut(cookie), EVIL_ORIGIN, site).expect(401);
+
+        // The session survived: the forged request changed nothing.
+        await me(cookie).expect(200);
+        expect(await countSessions(user.id)).toBe(1);
+      },
+    );
+
+    // SameSite=Lax lets the cookie through here: for the browser a sibling
+    // subdomain is the same site. Only the origin check stops it.
+    it('ignores the cookie on a write from an untrusted subdomain of the same site', async () => {
+      const { user, cookie } = await signedInUser();
+
+      await fromBrowser(
+        signOutAll(cookie),
+        'https://evil.wrapt.app',
+        'same-site',
+      ).expect(401);
+
+      expect(await countSessions(user.id)).toBe(1);
+    });
+
+    it('refuses a sign-in from another site and starts no session', async () => {
+      const email = uniqueEmail();
+      const { body: user } = await signUp({ email, password: PASSWORD }).expect(
+        201,
+      );
+
+      const response = await fromBrowser(
+        signIn({ email, password: PASSWORD }),
+        EVIL_ORIGIN,
+        'cross-site',
+      ).expect(403);
+
+      expect(sessionSetCookie(response)).toBeUndefined();
+      expect(await countSessions((user as { id: string }).id)).toBe(0);
+    });
+
+    it('lets the trusted web app sign in and sign out with the cookie', async () => {
+      const email = uniqueEmail();
+      await signUp({ email, password: PASSWORD }).expect(201);
+
+      const signedIn = await fromBrowser(
+        signIn({ email, password: PASSWORD }),
+        TRUSTED_ORIGIN,
+        'same-site',
+      ).expect(200);
+      const cookie = sessionSetCookie(signedIn)?.split(';')[0];
+      expect(cookie).toBeDefined();
+
+      await fromBrowser(signOut(cookie), TRUSTED_ORIGIN, 'same-site').expect(
+        204,
+      );
+      await me(cookie).expect(401);
+    });
+
+    it('accepts a write whose Origin is the API itself', async () => {
+      const { cookie } = await signedInUser();
+      // As if the API ran on its own domain: Origin names the Host the request
+      // went to (443 is the default port of https, so it is left out of Host).
+      const call = signOut(cookie).set('Host', 'api.wrapt.app');
+
+      await fromBrowser(call, 'https://api.wrapt.app').expect(204);
+    });
+
+    // GET is never checked, so a GET route must not change anything:
+    // anyone's page can make the browser send it with the cookie.
+    it('does not check reads: GET from another site still sees the session', async () => {
+      const { user, cookie } = await signedInUser();
+
+      const response = await fromBrowser(
+        me(cookie),
+        EVIL_ORIGIN,
+        'cross-site',
+      ).expect(200);
+
+      expect(response.body).toEqual(user);
     });
   });
 });

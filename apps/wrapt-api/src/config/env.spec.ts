@@ -44,3 +44,29 @@ describe('API schema', () => {
     expect(res.success).toBe(false);
   });
 });
+
+describe('TRUSTED_ORIGINS', () => {
+  const trustedOrigins = apiEnvSchema.shape.TRUSTED_ORIGINS;
+
+  it('is an empty list when missing or empty', () => {
+    expect(trustedOrigins.parse(undefined)).toEqual([]);
+    expect(trustedOrigins.parse('')).toEqual([]);
+  });
+
+  it('splits a comma-separated list and trims spaces', () => {
+    expect(
+      trustedOrigins.parse('https://wrapt.app, http://localhost:5173'),
+    ).toEqual(['https://wrapt.app', 'http://localhost:5173']);
+  });
+
+  it.each([
+    ['a trailing slash', 'https://wrapt.app/'],
+    ['a path', 'https://wrapt.app/lists'],
+    ['a query', 'https://wrapt.app?x=1'],
+    ['upper case', 'https://Wrapt.app'],
+    ['the default port', 'https://wrapt.app:443'],
+    ['no scheme', 'wrapt.app'],
+  ])('rejects an origin with %s', (_, value) => {
+    expect(trustedOrigins.safeParse(value).success).toBe(false);
+  });
+});
