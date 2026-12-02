@@ -9,6 +9,7 @@ import { startTestDatabase } from './utils/test-database.js';
 describe('AppController (e2e)', () => {
   let database: StartedPostgreSqlContainer;
   let AppModule: typeof import('./../src/app.module.js').AppModule;
+  let setupApp: typeof import('./../src/setup-app.js').setupApp;
   let app: INestApplication<App>;
 
   beforeAll(async () => {
@@ -17,6 +18,7 @@ describe('AppController (e2e)', () => {
     // process.env when app.module.ts is evaluated, so a static import at the top
     // would capture the local .env database instead of the container.
     ({ AppModule } = await import('./../src/app.module.js'));
+    ({ setupApp } = await import('./../src/setup-app.js'));
   });
 
   afterAll(async () => {
@@ -29,6 +31,8 @@ describe('AppController (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    // The same setup as main.ts: versioning decides which paths exist.
+    setupApp(app);
     await app.init();
   });
 
@@ -46,23 +50,27 @@ describe('AppController (e2e)', () => {
     expect(citext).toHaveLength(1);
   });
 
-  it('/ (GET)', () => {
+  it('/status (GET)', () => {
     return request(app.getHttpServer())
-      .get('/')
+      .get('/status')
       .expect(200)
       .expect('Hello World!');
   });
 
+  it('keeps /status out of API versions', () => {
+    return request(app.getHttpServer()).get('/v1/status').expect(404);
+  });
+
   it('generates x-request-id when client sends none', () => {
     return request(app.getHttpServer())
-      .get('/')
+      .get('/status')
       .expect(200)
       .expect('x-request-id', /^[0-9a-f-]{36}$/);
   });
 
   it('echoes a safe x-request-id from the client', () => {
     return request(app.getHttpServer())
-      .get('/')
+      .get('/status')
       .set('x-request-id', 'test-123')
       .expect(200)
       .expect('x-request-id', 'test-123');
@@ -70,7 +78,7 @@ describe('AppController (e2e)', () => {
 
   it('replaces an unsafe x-request-id', () => {
     return request(app.getHttpServer())
-      .get('/')
+      .get('/status')
       .set('x-request-id', 'bad id !')
       .expect(200)
       .expect('x-request-id', /^[0-9a-f-]{36}$/);
