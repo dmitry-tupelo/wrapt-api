@@ -1,9 +1,9 @@
 import { Public } from '@nestjs/authentication';
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, VERSION_NEUTRAL } from '@nestjs/common';
 import { AppService } from './app.service.js';
 
 @Public()
-@Controller()
+@Controller({ path: 'status', version: VERSION_NEUTRAL })
 export class AppController {
   constructor(private readonly appService: AppService) {}
 

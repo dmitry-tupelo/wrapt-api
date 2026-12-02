@@ -41,8 +41,17 @@ describe('error responses (e2e)', () => {
   });
 
   function signUp(body: object) {
-    return request(app.getHttpServer()).post('/auth/sign-up').send(body);
+    return request(app.getHttpServer()).post('/v1/auth/sign-up').send(body);
   }
+
+  it('answers a route without its version with 404 (router)', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/auth/sign-up')
+      .send({});
+
+    expectProblem(response, 404);
+    expect(response.body).toMatchObject({ instance: '/auth/sign-up' });
+  });
 
   it('answers an unknown route with 404 (router)', async () => {
     const response = await request(app.getHttpServer()).get('/no-such-route');
@@ -75,7 +84,7 @@ describe('error responses (e2e)', () => {
   });
 
   it('answers a protected route without a session with 401 and a code (guard)', async () => {
-    const response = await request(app.getHttpServer()).get('/auth/me');
+    const response = await request(app.getHttpServer()).get('/v1/auth/me');
 
     expectProblem(response, 401);
     expect(response.body).toMatchObject({ code: 'missing_credentials' });

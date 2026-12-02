@@ -60,17 +60,17 @@ describe('auth (e2e)', () => {
   });
 
   function signUp(body: object) {
-    return request(app.getHttpServer()).post('/auth/sign-up').send(body);
+    return request(app.getHttpServer()).post('/v1/auth/sign-up').send(body);
   }
 
   function signIn(body: object) {
-    return request(app.getHttpServer()).post('/auth/sign-in').send(body);
+    return request(app.getHttpServer()).post('/v1/auth/sign-in').send(body);
   }
 
   // The cookie is sent by hand rather than through request.agent(): the
   // session cookie is Secure, and an agent keeps it to itself over plain HTTP.
   function me(cookie?: string) {
-    const call = request(app.getHttpServer()).get('/auth/me');
+    const call = request(app.getHttpServer()).get('/v1/auth/me');
     return cookie ? call.set('Cookie', cookie) : call;
   }
 
@@ -83,12 +83,12 @@ describe('auth (e2e)', () => {
   }
 
   function signOut(cookie?: string) {
-    const call = request(app.getHttpServer()).post('/auth/sign-out');
+    const call = request(app.getHttpServer()).post('/v1/auth/sign-out');
     return cookie ? call.set('Cookie', cookie) : call;
   }
 
   function signOutAll(cookie?: string) {
-    const call = request(app.getHttpServer()).post('/auth/sign-out-all');
+    const call = request(app.getHttpServer()).post('/v1/auth/sign-out-all');
     return cookie ? call.set('Cookie', cookie) : call;
   }
 
