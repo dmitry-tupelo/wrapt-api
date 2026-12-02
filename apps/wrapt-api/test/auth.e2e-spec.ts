@@ -40,6 +40,7 @@ describe('auth (e2e)', () => {
     // Imported only after the test database is up: ConfigModule.forRoot() reads
     // process.env when app.module.ts is evaluated.
     const { AppModule } = await import('./../src/app.module.js');
+    const { setupApp } = await import('./../src/setup-app.js');
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       // The default scrypt cost (~0.3 s and 128 MiB per hash) only slows tests down.
@@ -48,6 +49,8 @@ describe('auth (e2e)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    // The same setup as main.ts, so the tests run the app as it runs in production.
+    setupApp(app);
     await app.init();
   });
 
@@ -380,6 +383,8 @@ describe('auth (e2e)', () => {
   // session cookie attached (CSRF). The browser says where the request comes
   // from in Origin and, on HTTPS and localhost, in Sec-Fetch-Site; supertest
   // sends neither, so each test sets them the way a browser would.
+  // Two layers refuse such writes: app.enableCsrfProtection() answers 403
+  // before routing, and behind it @nestjs/authentication ignores the cookie.
   describe('cross-origin requests (CSRF)', () => {
     function fromBrowser(
       call: request.Test,
@@ -393,29 +398,26 @@ describe('auth (e2e)', () => {
     it.each([
       ['Origin only (old browser or plain HTTP)', undefined],
       ['Sec-Fetch-Site: cross-site', 'cross-site' as const],
-    ])(
-      'ignores the cookie on a write from another site: %s',
-      async (_case, site) => {
-        const { user, cookie } = await signedInUser();
+    ])('refuses a write from another site: %s', async (_case, site) => {
+      const { user, cookie } = await signedInUser();
 
-        await fromBrowser(signOut(cookie), EVIL_ORIGIN, site).expect(401);
+      await fromBrowser(signOut(cookie), EVIL_ORIGIN, site).expect(403);
 
-        // The session survived: the forged request changed nothing.
-        await me(cookie).expect(200);
-        expect(await countSessions(user.id)).toBe(1);
-      },
-    );
+      // The session survived: the forged request changed nothing.
+      await me(cookie).expect(200);
+      expect(await countSessions(user.id)).toBe(1);
+    });
 
     // SameSite=Lax lets the cookie through here: for the browser a sibling
     // subdomain is the same site. Only the origin check stops it.
-    it('ignores the cookie on a write from an untrusted subdomain of the same site', async () => {
+    it('refuses a write from an untrusted subdomain of the same site', async () => {
       const { user, cookie } = await signedInUser();
 
       await fromBrowser(
         signOutAll(cookie),
         'https://evil.wrapt.app',
         'same-site',
-      ).expect(401);
+      ).expect(403);
 
       expect(await countSessions(user.id)).toBe(1);
     });
@@ -434,6 +436,29 @@ describe('auth (e2e)', () => {
 
       expect(sessionSetCookie(response)).toBeUndefined();
       expect(await countSessions((user as { id: string }).id)).toBe(0);
+    });
+
+    // Sign-up is @Public() and uses no cookie, so only the app-wide check
+    // (app.enableCsrfProtection) stops another site from registering accounts
+    // through its visitors' browsers.
+    it('refuses a sign-up from another site and creates no user', async () => {
+      const email = uniqueEmail();
+
+      await fromBrowser(
+        signUp({ email, password: PASSWORD }),
+        EVIL_ORIGIN,
+        'cross-site',
+      ).expect(403);
+
+      expect(await findStoredUsers(email)).toHaveLength(0);
+    });
+
+    it('lets the trusted web app sign up', async () => {
+      await fromBrowser(
+        signUp({ email: uniqueEmail(), password: PASSWORD }),
+        TRUSTED_ORIGIN,
+        'same-site',
+      ).expect(201);
     });
 
     it('lets the trusted web app sign in and sign out with the cookie', async () => {

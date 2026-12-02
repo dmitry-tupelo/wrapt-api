@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import { ApiEnv } from './config/env.js';
+import { setupApp } from './setup-app.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
@@ -10,6 +11,7 @@ async function bootstrap() {
   const port = config.get('PORT', { infer: true });
 
   app.useLogger(app.get(Logger));
+  setupApp(app);
   await app.listen(port);
 }
 await bootstrap();
