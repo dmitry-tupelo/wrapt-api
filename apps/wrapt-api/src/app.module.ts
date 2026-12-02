@@ -40,7 +40,14 @@ import { UsersModule } from './users/users.module.js';
         autoLoadEntities: true,
       }),
     }),
-    AuthenticationModule.forRoot(),
+    AuthenticationModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<ApiEnv, true>) => ({
+        session: {
+          trustedOrigins: config.get('TRUSTED_ORIGINS', { infer: true }),
+        },
+      }),
+    }),
     AuthModule,
     UsersModule,
   ],
