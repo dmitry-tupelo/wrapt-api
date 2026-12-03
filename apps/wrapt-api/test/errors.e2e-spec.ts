@@ -1,43 +1,26 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
+import type { App } from 'supertest/types.js';
 import { VALIDATION_FAILED_DETAIL } from '../src/errors/problem-details.js';
+import { createTestApp, type TestApp } from './utils/create-test-app.js';
 import { expectProblem } from './utils/expect-problem.js';
-import { startTestDatabase } from './utils/test-database.js';
 
-const TRUSTED_ORIGIN = 'https://wrapt.app';
 const PASSWORD = 'correct horse battery';
 
 // Every error reaches the client through ProblemDetailsFilter, but each one
 // is thrown by a different part of the request pipeline: one test per part.
 describe('error responses (e2e)', () => {
-  let database: StartedPostgreSqlContainer;
+  let testApp: TestApp;
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    database = await startTestDatabase();
-    process.env.TRUSTED_ORIGINS = TRUSTED_ORIGIN;
-    // Imported only after the test database is up: ConfigModule.forRoot() reads
-    // process.env when app.module.ts is evaluated.
-    const { AppModule } = await import('./../src/app.module.js');
-    const { setupApp } = await import('./../src/setup-app.js');
-
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleRef.createNestApplication();
-    // The same setup as main.ts: CSRF protection is part of it.
-    setupApp(app);
-    await app.init();
+    testApp = await createTestApp();
+    app = testApp.app;
   });
 
   afterAll(async () => {
-    await app?.close();
-    await database?.stop();
+    await testApp?.close();
   });
 
   function signUp(body: object) {

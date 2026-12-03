@@ -1,17 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { PasswordHasher } from '@nestjs/authentication';
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
+import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
-import { startTestDatabase } from './utils/test-database.js';
+import {
+  createTestApp,
+  TRUSTED_ORIGIN,
+  type TestApp,
+} from './utils/create-test-app.js';
 
 const PASSWORD = 'correct horse battery';
 const SESSION_COOKIE = '__Host-sid';
-// The web app: another origin than the API, but trusted with the session cookie.
-const TRUSTED_ORIGIN = 'https://wrapt.app';
 const EVIL_ORIGIN = 'https://evil.example';
 
 // The database is shared by every test in this file: a unique email per test
@@ -30,33 +29,16 @@ function sessionSetCookie(response: request.Response): string | undefined {
 // One app and one database for every auth route: starting a Postgres
 // container is the slow part, so the file pays for it once.
 describe('auth (e2e)', () => {
-  let database: StartedPostgreSqlContainer;
+  let testApp: TestApp;
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    database = await startTestDatabase();
-    // Set here, not taken from .env, so the CSRF tests know the trusted list.
-    process.env.TRUSTED_ORIGINS = TRUSTED_ORIGIN;
-    // Imported only after the test database is up: ConfigModule.forRoot() reads
-    // process.env when app.module.ts is evaluated.
-    const { AppModule } = await import('./../src/app.module.js');
-    const { setupApp } = await import('./../src/setup-app.js');
-
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      // The default scrypt cost (~0.3 s and 128 MiB per hash) only slows tests down.
-      .overrideProvider(PasswordHasher)
-      .useValue(new PasswordHasher({ logN: 10 }))
-      .compile();
-
-    app = moduleRef.createNestApplication();
-    // The same setup as main.ts, so the tests run the app as it runs in production.
-    setupApp(app);
-    await app.init();
+    testApp = await createTestApp();
+    app = testApp.app;
   });
 
   afterAll(async () => {
-    await app?.close();
-    await database?.stop();
+    await testApp?.close();
   });
 
   function signUp(body: object) {

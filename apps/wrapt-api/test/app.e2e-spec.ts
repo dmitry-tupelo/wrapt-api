@@ -1,39 +1,20 @@
-import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
+import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
-import { startTestDatabase } from './utils/test-database.js';
+import { createTestApp, type TestApp } from './utils/create-test-app.js';
 
 describe('AppController (e2e)', () => {
-  let database: StartedPostgreSqlContainer;
-  let AppModule: typeof import('./../src/app.module.js').AppModule;
-  let setupApp: typeof import('./../src/setup-app.js').setupApp;
+  let testApp: TestApp;
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    database = await startTestDatabase();
-    // Imported only after the test database is up: ConfigModule.forRoot() reads
-    // process.env when app.module.ts is evaluated, so a static import at the top
-    // would capture the local .env database instead of the container.
-    ({ AppModule } = await import('./../src/app.module.js'));
-    ({ setupApp } = await import('./../src/setup-app.js'));
+    testApp = await createTestApp();
+    app = testApp.app;
   });
 
   afterAll(async () => {
-    await database.stop();
-  });
-
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    // The same setup as main.ts: versioning decides which paths exist.
-    setupApp(app);
-    await app.init();
+    await testApp?.close();
   });
 
   it('connects to the test database with migrations applied', async () => {
@@ -42,7 +23,7 @@ describe('AppController (e2e)', () => {
     const [{ name }] = await dataSource.query<{ name: string }[]>(
       'SELECT current_database() AS name',
     );
-    expect(name).toBe(database.getDatabase());
+    expect(name).toBe(testApp.database.getDatabase());
 
     const citext = await dataSource.query(
       `SELECT 1 FROM pg_extension WHERE extname = 'citext'`,
@@ -82,9 +63,5 @@ describe('AppController (e2e)', () => {
       .set('x-request-id', 'bad id !')
       .expect(200)
       .expect('x-request-id', /^[0-9a-f-]{36}$/);
-  });
-
-  afterEach(async () => {
-    await app.close();
   });
 });
