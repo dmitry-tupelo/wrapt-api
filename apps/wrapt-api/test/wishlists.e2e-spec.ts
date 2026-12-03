@@ -1,12 +1,10 @@
-import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp, type TestApp } from './utils/create-test-app.js';
 import { expectProblem } from './utils/expect-problem.js';
+import { signedInUser } from './utils/signed-in-user.js';
 
-const PASSWORD = 'correct horse battery';
-const SESSION_COOKIE = '__Host-sid';
 // A well-formed UUIDv7 that no row has: it passes ParseUUIDPipe and reaches
 // the database. randomUUID() would not do, it makes v4 ids, which the pipe
 // rejects with 400 before the service runs.
@@ -43,27 +41,6 @@ describe('wishlists (e2e)', () => {
     return request(app.getHttpServer());
   }
 
-  // Signs up and signs in a new user, returns the "name=value" part of the
-  // session cookie. A fresh user per test keeps tests independent of order.
-  // The cookie is sent by hand: it is Secure, and an agent would keep it
-  // to itself over plain HTTP.
-  async function signedInUser(): Promise<string> {
-    const body = {
-      email: `owner-${randomUUID()}@example.com`,
-      password: PASSWORD,
-    };
-    await http().post('/v1/auth/sign-up').send(body).expect(201);
-    const response = await http()
-      .post('/v1/auth/sign-in')
-      .send(body)
-      .expect(200);
-
-    const header = response.headers['set-cookie'] as unknown as string[];
-    const line = header.find((l) => l.startsWith(`${SESSION_COOKIE}=`));
-    if (!line) throw new Error('sign-in set no session cookie');
-    return line.split(';')[0];
-  }
-
   async function createWishlist(
     cookie: string,
     body: object = { title: 'Birthday 30' },
@@ -82,7 +59,7 @@ describe('wishlists (e2e)', () => {
 
   describe('POST /wishlists', () => {
     it('creates a list with defaults and never exposes the owner', async () => {
-      const alice = await signedInUser();
+      const { cookie: alice } = await signedInUser(app);
 
       const response = await http()
         .post('/v1/wishlists')
@@ -103,8 +80,8 @@ describe('wishlists (e2e)', () => {
     });
 
     it('answers 400 for an owner id in the body', async () => {
-      const alice = await signedInUser();
-      const bob = await signedInUser();
+      const { cookie: alice } = await signedInUser(app);
+      const { cookie: bob } = await signedInUser(app);
       const bobsList = await createWishlist(bob);
 
       const response = await http()
@@ -118,8 +95,8 @@ describe('wishlists (e2e)', () => {
 
   describe('GET /wishlists', () => {
     it('returns only the caller’s lists, newest first', async () => {
-      const alice = await signedInUser();
-      const bob = await signedInUser();
+      const { cookie: alice } = await signedInUser(app);
+      const { cookie: bob } = await signedInUser(app);
       const first = await createWishlist(alice, { title: 'first' });
       const second = await createWishlist(alice, { title: 'second' });
       await createWishlist(bob, { title: 'bob’s' });
@@ -134,7 +111,7 @@ describe('wishlists (e2e)', () => {
     });
 
     it('returns an empty array for a user without lists', async () => {
-      const carol = await signedInUser();
+      const { cookie: carol } = await signedInUser(app);
 
       const response = await http().get('/v1/wishlists').set('Cookie', carol);
 
@@ -145,7 +122,7 @@ describe('wishlists (e2e)', () => {
 
   describe('GET /wishlists/:id', () => {
     it('returns the caller’s list', async () => {
-      const alice = await signedInUser();
+      const { cookie: alice } = await signedInUser(app);
       const list = await createWishlist(alice);
 
       const response = await getWishlist(alice, list.id);
@@ -157,7 +134,7 @@ describe('wishlists (e2e)', () => {
 
   describe('PATCH /wishlists/:id', () => {
     it('changes only the fields sent and moves updatedAt', async () => {
-      const alice = await signedInUser();
+      const { cookie: alice } = await signedInUser(app);
       const list = await createWishlist(alice, {
         title: 'Birthday 30',
         eventDate: '2027-03-14',
@@ -185,7 +162,7 @@ describe('wishlists (e2e)', () => {
     });
 
     it('answers 400 for null in a required field', async () => {
-      const alice = await signedInUser();
+      const { cookie: alice } = await signedInUser(app);
       const list = await createWishlist(alice);
 
       const response = await http()
@@ -199,7 +176,7 @@ describe('wishlists (e2e)', () => {
 
   describe('DELETE /wishlists/:id', () => {
     it('answers 204 with no body, then the list is gone', async () => {
-      const alice = await signedInUser();
+      const { cookie: alice } = await signedInUser(app);
       const list = await createWishlist(alice);
 
       const response = await http()
@@ -233,8 +210,8 @@ describe('wishlists (e2e)', () => {
     it.each(calls)(
       '%s answers the same 404 as a list that does not exist',
       async (_, call) => {
-        const alice = await signedInUser();
-        const bob = await signedInUser();
+        const { cookie: alice } = await signedInUser(app);
+        const { cookie: bob } = await signedInUser(app);
         const alicesList = await createWishlist(alice);
 
         const foreign = await call(bob, alicesList.id);
@@ -253,8 +230,8 @@ describe('wishlists (e2e)', () => {
     it.each(calls.filter(([method]) => method !== 'GET'))(
       '%s leaves the owner’s list unchanged',
       async (_, call) => {
-        const alice = await signedInUser();
-        const bob = await signedInUser();
+        const { cookie: alice } = await signedInUser(app);
+        const { cookie: bob } = await signedInUser(app);
         const alicesList = await createWishlist(alice);
 
         await call(bob, alicesList.id);
@@ -284,7 +261,7 @@ describe('wishlists (e2e)', () => {
     it.each(['GET', 'PATCH', 'DELETE'])(
       '%s answers 400 for an id that is not a UUIDv7',
       async (method) => {
-        const alice = await signedInUser();
+        const { cookie: alice } = await signedInUser(app);
 
         const response = await http()
           [method.toLowerCase() as 'get' | 'patch' | 'delete'](
