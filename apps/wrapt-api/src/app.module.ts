@@ -12,6 +12,7 @@ import { ApiEnv, apiEnvSchema } from './config/env.js';
 import { createTypeOrmOptions } from './database/typeorm.options.js';
 import { ProblemDetailsFilter } from './errors/problem-details.filter.js';
 import { UsersModule } from './users/users.module.js';
+import { WishlistsModule } from './wishlists/wishlists.module.js';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { UsersModule } from './users/users.module.js';
     }),
     AuthModule,
     UsersModule,
+    WishlistsModule,
   ],
   controllers: [AppController],
   providers: [
