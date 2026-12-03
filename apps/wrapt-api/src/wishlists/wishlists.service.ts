@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CreateWishlistDto } from './dto/create-wishlist.dto.js';
@@ -44,6 +44,20 @@ export class WishlistsService {
       occasion: dto.occasion,
       ownerId: ownerId,
     });
+    return toWishlistView(wishlist);
+  }
+
+  async findAllByOwner(ownerId: string): Promise<WishlistView[]> {
+    const wishlists = await this.wishlists.find({
+      where: { ownerId },
+      order: { createdAt: 'DESC' },
+    });
+    return wishlists.map((entity: Wishlist) => toWishlistView(entity));
+  }
+
+  async findOne(ownerId: string, id: string): Promise<WishlistView> {
+    const wishlist = await this.wishlists.findOneBy({ ownerId, id });
+    if (!wishlist) throw new NotFoundException('Wishlist not found');
     return toWishlistView(wishlist);
   }
 }

@@ -1,5 +1,12 @@
 import { CurrentUser } from '@nestjs/authentication';
-import { Body, Controller, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
 import type { UserView } from '../users/users.service.js';
 import { CreateWishlistDto } from './dto/create-wishlist.dto.js';
 import { WishlistsService } from './wishlists.service.js';
@@ -9,10 +16,23 @@ export class WishlistsController {
   constructor(private readonly wishlistsService: WishlistsService) {}
 
   @Post()
-  async createWishlist(
+  createWishlist(
     @CurrentUser() user: UserView,
     @Body() dto: CreateWishlistDto,
   ) {
     return this.wishlistsService.create(user.id, dto);
+  }
+
+  @Get()
+  getWishlists(@CurrentUser() user: UserView) {
+    return this.wishlistsService.findAllByOwner(user.id);
+  }
+
+  @Get(':id')
+  getWishlistById(
+    @CurrentUser() user: UserView,
+    @Param('id', new ParseUUIDPipe({ version: 7 })) id: string,
+  ) {
+    return this.wishlistsService.findOne(user.id, id);
   }
 }
