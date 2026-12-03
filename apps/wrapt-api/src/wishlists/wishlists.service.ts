@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CreateWishlistDto } from './dto/create-wishlist.dto.js';
+import { UpdateWishlistDto } from './dto/update-wishlist.dto.js';
 import { Occasion, Visibility, Wishlist } from './wishlist.entity.js';
 
 export type WishlistView = {
@@ -59,5 +60,24 @@ export class WishlistsService {
     const wishlist = await this.wishlists.findOneBy({ ownerId, id });
     if (!wishlist) throw new NotFoundException('Wishlist not found');
     return toWishlistView(wishlist);
+  }
+
+  async update(
+    ownerId: string,
+    id: string,
+    dto: UpdateWishlistDto,
+  ): Promise<WishlistView> {
+    const wishlist = await this.wishlists.findOneBy({ ownerId, id });
+    if (!wishlist) throw new NotFoundException('Wishlist not found');
+    this.wishlists.merge(wishlist, {
+      title: dto.title,
+      description: dto.description,
+      eventDate: dto.eventDate,
+      visibility: dto.visibility,
+      occasion: dto.occasion,
+    });
+
+    const savedWishlist = await this.wishlists.save(wishlist);
+    return toWishlistView(savedWishlist);
   }
 }

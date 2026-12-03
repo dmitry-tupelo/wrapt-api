@@ -5,10 +5,12 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
 } from '@nestjs/common';
 import type { UserView } from '../users/users.service.js';
 import { CreateWishlistDto } from './dto/create-wishlist.dto.js';
+import { UpdateWishlistDto } from './dto/update-wishlist.dto.js';
 import { WishlistsService } from './wishlists.service.js';
 
 @Controller('wishlists')
@@ -34,5 +36,14 @@ export class WishlistsController {
     @Param('id', new ParseUUIDPipe({ version: 7 })) id: string,
   ) {
     return this.wishlistsService.findOne(user.id, id);
+  }
+
+  @Patch(':id')
+  updateWishlist(
+    @CurrentUser() user: UserView,
+    @Param('id', new ParseUUIDPipe({ version: 7 })) id: string,
+    @Body() dto: UpdateWishlistDto,
+  ) {
+    return this.wishlistsService.update(user.id, id, dto);
   }
 }
