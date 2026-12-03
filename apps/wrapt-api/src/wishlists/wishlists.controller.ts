@@ -2,7 +2,10 @@ import { CurrentUser } from '@nestjs/authentication';
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -45,5 +48,14 @@ export class WishlistsController {
     @Body() dto: UpdateWishlistDto,
   ) {
     return this.wishlistsService.update(user.id, id, dto);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeWishlist(
+    @CurrentUser() user: UserView,
+    @Param('id', new ParseUUIDPipe({ version: 7 })) id: string,
+  ) {
+    return this.wishlistsService.delete(user.id, id);
   }
 }

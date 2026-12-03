@@ -80,4 +80,10 @@ export class WishlistsService {
     const savedWishlist = await this.wishlists.save(wishlist);
     return toWishlistView(savedWishlist);
   }
+
+  async delete(ownerId: string, id: string): Promise<void> {
+    const result = await this.wishlists.delete({ ownerId, id });
+    if (result.affected === 0)
+      throw new NotFoundException('Wishlist not found');
+  }
 }
