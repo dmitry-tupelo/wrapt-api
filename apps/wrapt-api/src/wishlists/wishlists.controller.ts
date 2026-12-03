@@ -56,6 +56,6 @@ export class WishlistsController {
     @CurrentUser() user: UserView,
     @Param('id', new ParseUUIDPipe({ version: 7 })) id: string,
   ) {
-    return this.wishlistsService.delete(user.id, id);
+    return this.wishlistsService.remove(user.id, id);
   }
 }

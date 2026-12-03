@@ -53,7 +53,7 @@ export class WishlistsService {
       where: { ownerId },
       order: { createdAt: 'DESC' },
     });
-    return wishlists.map((entity: Wishlist) => toWishlistView(entity));
+    return wishlists.map(toWishlistView);
   }
 
   async findOne(ownerId: string, id: string): Promise<WishlistView> {
@@ -81,9 +81,10 @@ export class WishlistsService {
     return toWishlistView(savedWishlist);
   }
 
-  async delete(ownerId: string, id: string): Promise<void> {
+  // Named remove, not delete, so it does not read like repository.delete().
+  async remove(ownerId: string, id: string): Promise<void> {
     const result = await this.wishlists.delete({ ownerId, id });
-    if (result.affected === 0)
-      throw new NotFoundException('Wishlist not found');
+    // affected is optional in TypeORM's types: no number counts as no row.
+    if (!result.affected) throw new NotFoundException('Wishlist not found');
   }
 }

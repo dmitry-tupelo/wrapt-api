@@ -1,17 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { PasswordHasher } from '@nestjs/authentication';
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
+import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
-import { startTestDatabase } from './utils/test-database.js';
+import {
+  createTestApp,
+  TRUSTED_ORIGIN,
+  type TestApp,
+} from './utils/create-test-app.js';
+import {
+  SESSION_COOKIE,
+  signedInUser,
+  TEST_PASSWORD as PASSWORD,
+} from './utils/signed-in-user.js';
 
-const PASSWORD = 'correct horse battery';
-const SESSION_COOKIE = '__Host-sid';
-// The web app: another origin than the API, but trusted with the session cookie.
-const TRUSTED_ORIGIN = 'https://wrapt.app';
 const EVIL_ORIGIN = 'https://evil.example';
 
 // The database is shared by every test in this file: a unique email per test
@@ -30,33 +32,16 @@ function sessionSetCookie(response: request.Response): string | undefined {
 // One app and one database for every auth route: starting a Postgres
 // container is the slow part, so the file pays for it once.
 describe('auth (e2e)', () => {
-  let database: StartedPostgreSqlContainer;
+  let testApp: TestApp;
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    database = await startTestDatabase();
-    // Set here, not taken from .env, so the CSRF tests know the trusted list.
-    process.env.TRUSTED_ORIGINS = TRUSTED_ORIGIN;
-    // Imported only after the test database is up: ConfigModule.forRoot() reads
-    // process.env when app.module.ts is evaluated.
-    const { AppModule } = await import('./../src/app.module.js');
-    const { setupApp } = await import('./../src/setup-app.js');
-
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      // The default scrypt cost (~0.3 s and 128 MiB per hash) only slows tests down.
-      .overrideProvider(PasswordHasher)
-      .useValue(new PasswordHasher({ logN: 10 }))
-      .compile();
-
-    app = moduleRef.createNestApplication();
-    // The same setup as main.ts, so the tests run the app as it runs in production.
-    setupApp(app);
-    await app.init();
+    testApp = await createTestApp();
+    app = testApp.app;
   });
 
   afterAll(async () => {
-    await app?.close();
-    await database?.stop();
+    await testApp?.close();
   });
 
   function signUp(body: object) {
@@ -108,17 +93,6 @@ describe('auth (e2e)', () => {
     const cookie = sessionSetCookie(response)?.split(';')[0];
     if (!cookie) throw new Error('sign-in did not set the session cookie');
     return cookie;
-  }
-
-  // Registers a fresh user, signs in, and returns the user and the cookie
-  // (`name=value`, ready for a Cookie header).
-  async function signedInUser() {
-    const email = uniqueEmail();
-    const { body: user } = await signUp({ email, password: PASSWORD }).expect(
-      201,
-    );
-    const cookie = await signInCookie(email);
-    return { user: user as { id: string; email: string }, cookie };
   }
 
   // The browser drops a cookie only for a Set-Cookie with the same name, domain
@@ -272,7 +246,7 @@ describe('auth (e2e)', () => {
     // session, SessionAuth is registered with the guard and loads the user
     // by the session's userId.
     it('returns the signed-in user for the session cookie', async () => {
-      const { user, cookie } = await signedInUser();
+      const { user, cookie } = await signedInUser(app);
 
       const response = await me(cookie).expect(200);
 
@@ -282,7 +256,7 @@ describe('auth (e2e)', () => {
     // The session lives in Postgres (TypeOrmSessionStore), not in the
     // process: one row per sign-in, keyed by a hash of the cookie token.
     it('stores the session in the sessions table, never the cookie token itself', async () => {
-      const { user, cookie } = await signedInUser();
+      const { user, cookie } = await signedInUser(app);
       const token = cookie.slice(`${SESSION_COOKIE}=`.length);
 
       const rows: { id: string }[] = await app
@@ -295,7 +269,7 @@ describe('auth (e2e)', () => {
     });
 
     it('answers 401 once the session row is gone', async () => {
-      const { user, cookie } = await signedInUser();
+      const { user, cookie } = await signedInUser(app);
       await me(cookie).expect(200);
 
       await app
@@ -316,7 +290,7 @@ describe('auth (e2e)', () => {
 
   describe('POST /auth/sign-out', () => {
     it('ends the session on the server and clears the cookie', async () => {
-      const { user, cookie } = await signedInUser();
+      const { user, cookie } = await signedInUser(app);
       await me(cookie).expect(200);
 
       const response = await signOut(cookie).expect(204);
@@ -329,7 +303,7 @@ describe('auth (e2e)', () => {
     });
 
     it('ends only this browser session, not the other ones of the user', async () => {
-      const { user, cookie } = await signedInUser();
+      const { user, cookie } = await signedInUser(app);
       const otherBrowser = await signInCookie(user.email);
 
       await signOut(cookie).expect(204);
@@ -344,7 +318,7 @@ describe('auth (e2e)', () => {
     });
 
     it('answers 401 for a session that was already ended', async () => {
-      const { cookie } = await signedInUser();
+      const { cookie } = await signedInUser(app);
       await signOut(cookie).expect(204);
 
       await signOut(cookie).expect(401);
@@ -353,7 +327,7 @@ describe('auth (e2e)', () => {
 
   describe('POST /auth/sign-out-all', () => {
     it('ends every session of the user, this one included, and clears the cookie', async () => {
-      const { user, cookie } = await signedInUser();
+      const { user, cookie } = await signedInUser(app);
       const otherBrowser = await signInCookie(user.email);
       expect(await countSessions(user.id)).toBe(2);
 
@@ -369,8 +343,8 @@ describe('auth (e2e)', () => {
     // The user id comes from the session, never from the request, so one
     // user cannot sign another one out.
     it('leaves the sessions of other users alone', async () => {
-      const alice = await signedInUser();
-      const bob = await signedInUser();
+      const alice = await signedInUser(app);
+      const bob = await signedInUser(app);
 
       await signOutAll(alice.cookie).expect(204);
 
@@ -403,7 +377,7 @@ describe('auth (e2e)', () => {
       ['Origin only (old browser or plain HTTP)', undefined],
       ['Sec-Fetch-Site: cross-site', 'cross-site' as const],
     ])('refuses a write from another site: %s', async (_case, site) => {
-      const { user, cookie } = await signedInUser();
+      const { user, cookie } = await signedInUser(app);
 
       await fromBrowser(signOut(cookie), EVIL_ORIGIN, site).expect(403);
 
@@ -415,7 +389,7 @@ describe('auth (e2e)', () => {
     // SameSite=Lax lets the cookie through here: for the browser a sibling
     // subdomain is the same site. Only the origin check stops it.
     it('refuses a write from an untrusted subdomain of the same site', async () => {
-      const { user, cookie } = await signedInUser();
+      const { user, cookie } = await signedInUser(app);
 
       await fromBrowser(
         signOutAll(cookie),
@@ -484,7 +458,7 @@ describe('auth (e2e)', () => {
     });
 
     it('accepts a write whose Origin is the API itself', async () => {
-      const { cookie } = await signedInUser();
+      const { cookie } = await signedInUser(app);
       // As if the API ran on its own domain: Origin names the Host the request
       // went to (443 is the default port of https, so it is left out of Host).
       const call = signOut(cookie).set('Host', 'api.wrapt.app');
@@ -495,7 +469,7 @@ describe('auth (e2e)', () => {
     // GET is never checked, so a GET route must not change anything:
     // anyone's page can make the browser send it with the cookie.
     it('does not check reads: GET from another site still sees the session', async () => {
-      const { user, cookie } = await signedInUser();
+      const { user, cookie } = await signedInUser(app);
 
       const response = await fromBrowser(
         me(cookie),
