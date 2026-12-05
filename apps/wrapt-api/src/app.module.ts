@@ -11,6 +11,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { ApiEnv, apiEnvSchema } from './config/env.js';
 import { createTypeOrmOptions } from './database/typeorm.options.js';
 import { ProblemDetailsFilter } from './errors/problem-details.filter.js';
+import { GiftsModule } from './gifts/gifts.module.js';
 import { UsersModule } from './users/users.module.js';
 import { WishlistsModule } from './wishlists/wishlists.module.js';
 
@@ -53,6 +54,7 @@ import { WishlistsModule } from './wishlists/wishlists.module.js';
     AuthModule,
     UsersModule,
     WishlistsModule,
+    GiftsModule,
   ],
   controllers: [AppController],
   providers: [
