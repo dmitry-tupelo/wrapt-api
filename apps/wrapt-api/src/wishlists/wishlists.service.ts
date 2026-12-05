@@ -87,4 +87,9 @@ export class WishlistsService {
     // affected is optional in TypeORM's types: no number counts as no row.
     if (!result.affected) throw new NotFoundException('Wishlist not found');
   }
+
+  async assertOwned(ownerId: string, id: string): Promise<void> {
+    const found = await this.wishlists.exists({ where: { id, ownerId } });
+    if (!found) throw new NotFoundException('Wishlist not found');
+  }
 }

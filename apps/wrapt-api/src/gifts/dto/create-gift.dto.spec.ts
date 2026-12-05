@@ -164,22 +164,29 @@ describe('CreateGiftDto', () => {
     });
 
     describe('amount', () => {
+      // The amount comes out the way Postgres returns numeric(12,2), so
+      // the response to a write matches every later read.
       it.each([
-        ['zero', '0'],
-        ['whole', '199'],
-        ['one decimal digit', '199.9'],
-        ['two decimal digits', '199.90'],
-        ['the largest numeric(12,2)', '9999999999.99'],
-      ])('accepts %s', async (_, amount) => {
-        const { invalid } = await check({
+        ['zero', '0', '0.00'],
+        ['zero with decimals', '0.5', '0.50'],
+        ['whole', '199', '199.00'],
+        ['one decimal digit', '199.9', '199.90'],
+        ['two decimal digits', '199.90', '199.90'],
+        ['the largest numeric(12,2)', '9999999999.99', '9999999999.99'],
+      ])('accepts %s and writes it as %s', async (_, amount, expected) => {
+        const { dto, invalid } = await check({
           title: 'x',
           price: { amount, currency: 'EUR' },
         });
 
         expect(invalid).toEqual([]);
+        expect(dto.price?.amount).toBe(expected);
       });
 
       it.each([
+        ['leading zeros', '007.5'],
+        ['double zero', '00'],
+        ['a leading zero', '01'],
         ['negative', '-1'],
         ['three decimal digits', '1.999'],
         ['eleven whole digits', '12345678901'],

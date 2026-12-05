@@ -21,8 +21,11 @@ export type Priority = (typeof PRIORITIES)[number];
 @Entity('gifts')
 @Check('CHK_gifts_priority', `"priority" IN (1, 2, 3)`)
 @Check('CHK_gifts_quantity', `"quantity" >= 1`)
-@Check('CHK_gifts_price_currency', `("price" IS NULL) = ("currency" IS NULL)`)
-@Check('CHK_gifts_price', `"price" >= 0`)
+@Check(
+  'CHK_gifts_price_pair',
+  `("price_amount" IS NULL) = ("price_currency" IS NULL)`,
+)
+@Check('CHK_gifts_price_amount', `"price_amount" >= 0`)
 export class Gift {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuidv7()' })
   id!: string;
@@ -44,11 +47,13 @@ export class Gift {
   @Column({ type: 'text', nullable: true })
   description!: string | null;
 
+  // The API's price.amount and price.currency: priceX here, price_x in
+  // the table. numeric comes back from pg as a string to keep precision.
   @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
-  price!: string | null;
+  priceAmount!: string | null;
 
   @Column({ type: 'char', length: 3, nullable: true })
-  currency!: string | null;
+  priceCurrency!: string | null;
 
   @Column({ type: 'smallint', default: 2 })
   priority!: Priority;
