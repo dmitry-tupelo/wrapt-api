@@ -25,6 +25,8 @@ export const apiEnvSchema = baseEnvSchema.extend({
         .filter(Boolean),
     )
     .pipe(z.array(originSchema)),
+  // Serves the API docs at /docs. Off unless set: the docs map every route.
+  SWAGGER_ENABLED: z.stringbool().default(false),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

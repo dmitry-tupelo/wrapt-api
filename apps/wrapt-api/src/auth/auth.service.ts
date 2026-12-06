@@ -1,6 +1,7 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { Injectable } from '@nestjs/common';
-import { UsersService, UserView } from '../users/users.service.js';
+import { UsersService } from '../users/users.service.js';
+import { UserView } from '../users/user.view.js';
 import { SignInDto } from './dto/sign-in.dto.js';
 import { SignUpDto } from './dto/sign-up.dto.js';
 

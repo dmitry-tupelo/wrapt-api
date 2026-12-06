@@ -11,11 +11,13 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import type { UserView } from '../users/users.service.js';
+import { ApiCookieAuth } from '@nestjs/swagger';
+import { UserView } from '../users/user.view.js';
 import { CreateWishlistDto } from './dto/create-wishlist.dto.js';
 import { UpdateWishlistDto } from './dto/update-wishlist.dto.js';
 import { WishlistsService } from './wishlists.service.js';
 
+@ApiCookieAuth()
 @Controller('wishlists')
 export class WishlistsController {
   constructor(private readonly wishlistsService: WishlistsService) {}

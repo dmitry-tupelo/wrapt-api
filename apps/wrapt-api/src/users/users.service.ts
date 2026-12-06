@@ -2,8 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { User } from './user.entity.js';
-
-export type UserView = { id: string; email: string; createdAt: Date };
+import { UserView } from './user.view.js';
 
 export type UserCredentials = { user: UserView; passwordHash: string };
 
