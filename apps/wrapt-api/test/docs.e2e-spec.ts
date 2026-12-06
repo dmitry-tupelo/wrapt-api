@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -58,6 +59,16 @@ describe('API docs (e2e)', () => {
 
   afterAll(async () => {
     await testApp?.close();
+  });
+
+  // The frontend generates its client from the committed file, so it must not
+  // fall behind the code. On failure: `npm run openapi` and commit the result.
+  it('matches the committed openapi.json', async () => {
+    const committed: unknown = JSON.parse(
+      await readFile(new URL('../openapi.json', import.meta.url), 'utf8'),
+    );
+
+    expect(document).toEqual(committed);
   });
 
   it('serves Swagger UI at /docs', () => {
