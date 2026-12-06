@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { Priority } from './gift.entity.js';
+import { PRIORITIES, type Priority } from './gift.entity.js';
 
 export class PriceView {
   /** Decimal as a string with two decimal places, so no precision is lost. */
@@ -18,6 +18,8 @@ export class GiftView {
   description!: string | null;
 
   /** 1 is low, 3 is high. */
+  // Explicit enum: see CreateGiftDto.
+  @ApiProperty({ enum: PRIORITIES, enumName: 'Priority' })
   priority!: Priority;
 
   quantity!: number;

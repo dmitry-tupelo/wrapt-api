@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsIn,
@@ -34,10 +35,14 @@ export class CreateWishlistDto {
   @IsISO8601({ strict: true })
   eventDate?: string;
 
+  // enum is set explicitly: the plugin takes it from the union type, and
+  // TypeScript does not keep the order of union members stable between builds.
+  @ApiProperty({ enum: VISIBILITY, enumName: 'Visibility' })
   @ValidateIf((_, value) => value !== undefined)
   @IsIn(VISIBILITY)
   visibility?: Visibility;
 
+  @ApiProperty({ enum: OCCASIONS, enumName: 'Occasion' })
   @ValidateIf((_, value) => value !== undefined)
   @IsIn(OCCASIONS)
   occasion?: Occasion;

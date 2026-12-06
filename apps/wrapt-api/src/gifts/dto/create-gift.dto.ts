@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsIn,
@@ -42,6 +43,9 @@ export class CreateGiftDto {
   @Type(() => PriceDto)
   price?: PriceDto | null;
 
+  // enum is set explicitly: the plugin takes it from the union type, and
+  // TypeScript does not keep the order of union members stable between builds.
+  @ApiProperty({ enum: PRIORITIES, enumName: 'Priority' })
   @ValidateIf((_, value) => value !== undefined)
   @IsIn(PRIORITIES)
   priority?: Priority;

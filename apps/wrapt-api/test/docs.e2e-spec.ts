@@ -12,6 +12,7 @@ type Schema = {
   maximum?: number;
   nullable?: boolean;
   $ref?: string;
+  enum?: unknown[];
   allOf?: Schema[];
   items?: Schema;
 };
@@ -80,6 +81,24 @@ describe('API docs (e2e)', () => {
       minimum: 1,
       maximum: 99,
     });
+  });
+
+  // The plugin takes enums from union types in whatever order TypeScript
+  // keeps them; the explicit @ApiProperty({ enum }) pins the order.
+  it('lists enum values in a stable order, as shared schemas', () => {
+    const { schemas } = document.components;
+
+    expect(schemas.Priority).toMatchObject({ enum: [1, 2, 3] });
+    expect(schemas.Visibility).toMatchObject({
+      enum: ['private', 'link', 'public'],
+    });
+    expect(schemas.Occasion).toMatchObject({
+      enum: ['birthday', 'wedding', 'newYear', 'other'],
+    });
+    // A $ref, possibly inside allOf next to the property's description.
+    expect(JSON.stringify(schemas.GiftView.properties?.priority)).toContain(
+      '#/components/schemas/Priority',
+    );
   });
 
   it('describes responses with their own schemas', () => {
