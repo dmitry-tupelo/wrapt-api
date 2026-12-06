@@ -4,24 +4,8 @@ import { Repository } from 'typeorm';
 import { WishlistsService } from '../wishlists/wishlists.service.js';
 import { CreateGiftDto } from './dto/create-gift.dto.js';
 import { UpdateGiftDto } from './dto/update-gift.dto.js';
-import { Gift, Priority } from './gift.entity.js';
-
-export type GiftPrice = {
-  amount: string;
-  currency: string;
-};
-
-export type GiftView = {
-  id: string;
-  title: string;
-  url: string | null;
-  description: string | null;
-  priority: Priority;
-  quantity: number;
-  price: GiftPrice | null;
-  createdAt: Date;
-  updatedAt: Date;
-};
+import { Gift } from './gift.entity.js';
+import { GiftView, PriceView } from './gift.view.js';
 
 function toGiftView(gift: Gift): GiftView {
   return {
@@ -49,7 +33,7 @@ type PriceColumns = {
 
 // undefined: price not sent, merge() keeps both columns.
 // null: price cleared, both columns become NULL.
-function toPriceColumns(price: GiftPrice | null | undefined): PriceColumns {
+function toPriceColumns(price: PriceView | null | undefined): PriceColumns {
   if (price === undefined) {
     return { priceAmount: undefined, priceCurrency: undefined };
   }

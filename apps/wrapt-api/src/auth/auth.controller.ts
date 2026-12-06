@@ -7,7 +7,8 @@ import {
   Post,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { UserView } from '../users/users.service.js';
+import { ApiCookieAuth } from '@nestjs/swagger';
+import { UserView } from '../users/user.view.js';
 import { AuthService } from './auth.service.js';
 import { SignInDto } from './dto/sign-in.dto.js';
 import { SignUpDto } from './dto/sign-up.dto.js';
@@ -37,17 +38,20 @@ export class AuthController {
     return user;
   }
 
+  @ApiCookieAuth()
   @Get('me')
   me(@CurrentUser() user: UserView) {
     return user;
   }
 
+  @ApiCookieAuth()
   @Post('sign-out')
   @HttpCode(204)
   async signOut(): Promise<void> {
     await this.signInService.signOut();
   }
 
+  @ApiCookieAuth()
   @Post('sign-out-all')
   @HttpCode(204)
   async signOutAll(@CurrentUser() user: UserView): Promise<void> {

@@ -4,7 +4,8 @@ import {
   SessionRecord,
 } from '@nestjs/authentication';
 import { Injectable } from '@nestjs/common';
-import { UsersService, UserView } from '../users/users.service.js';
+import { UsersService } from '../users/users.service.js';
+import { UserView } from '../users/user.view.js';
 
 declare module '@nestjs/authentication' {
   interface AuthenticationTypes {

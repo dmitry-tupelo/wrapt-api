@@ -34,7 +34,20 @@
       "entryFile": "main",
       "sourceRoot": "apps/wrapt-api/src",
       "compilerOptions": {
-        "tsConfigPath": "apps/wrapt-api/tsconfig.app.json"
+        "tsConfigPath": "apps/wrapt-api/tsconfig.app.json",
+        "typeCheck": true,
+        "plugins": [
+          {
+            "name": "@nestjs/swagger",
+            "options": {
+              "dtoFileNameSuffix": [
+                ".dto.ts",
+                ".view.ts"
+              ],
+              "introspectComments": true
+            }
+          }
+        ]
       }
     }
   }

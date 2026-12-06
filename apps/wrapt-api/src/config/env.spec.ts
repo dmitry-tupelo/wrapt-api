@@ -70,3 +70,20 @@ describe('TRUSTED_ORIGINS', () => {
     expect(trustedOrigins.safeParse(value).success).toBe(false);
   });
 });
+
+describe('SWAGGER_ENABLED', () => {
+  const swaggerEnabled = apiEnvSchema.shape.SWAGGER_ENABLED;
+
+  it('is off when missing', () => {
+    expect(swaggerEnabled.parse(undefined)).toBe(false);
+  });
+
+  it('parses true and false strings', () => {
+    expect(swaggerEnabled.parse('true')).toBe(true);
+    expect(swaggerEnabled.parse('false')).toBe(false);
+  });
+
+  it('rejects other values', () => {
+    expect(swaggerEnabled.safeParse('yes please').success).toBe(false);
+  });
+});

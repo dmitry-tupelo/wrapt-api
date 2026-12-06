@@ -3,18 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CreateWishlistDto } from './dto/create-wishlist.dto.js';
 import { UpdateWishlistDto } from './dto/update-wishlist.dto.js';
-import { Occasion, Visibility, Wishlist } from './wishlist.entity.js';
-
-export type WishlistView = {
-  id: string;
-  title: string;
-  description: string | null;
-  occasion: Occasion;
-  eventDate: string | null;
-  visibility: Visibility;
-  createdAt: Date;
-  updatedAt: Date;
-};
+import { Wishlist } from './wishlist.entity.js';
+import { WishlistView } from './wishlist.view.js';
 
 function toWishlistView(entity: Wishlist): WishlistView {
   return {
