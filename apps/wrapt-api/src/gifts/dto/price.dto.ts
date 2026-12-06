@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsISO4217CurrencyCode, Matches } from 'class-validator';
 
@@ -16,7 +17,18 @@ function toTwoDecimals(value: unknown): unknown {
 }
 
 export class PriceDto {
-  @Matches(AMOUNT)
+  // The plugin does not read a regex from a constant: pattern is explicit.
+  @ApiProperty({
+    pattern: AMOUNT.source,
+    example: '199.90',
+    description:
+      'Decimal as a string: up to 10 whole digits and 2 decimal places.',
+  })
+  // Without a message, class-validator shows the client the regex.
+  @Matches(AMOUNT, {
+    message:
+      '$property must be a decimal string with up to 10 whole digits and 2 decimal places, e.g. "199.90"',
+  })
   @Transform(({ value }) => toTwoDecimals(value))
   amount!: string;
 

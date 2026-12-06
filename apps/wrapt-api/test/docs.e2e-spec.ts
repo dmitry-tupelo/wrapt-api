@@ -15,6 +15,8 @@ type Schema = {
   enum?: unknown[];
   allOf?: Schema[];
   items?: Schema;
+  pattern?: string;
+  additionalProperties?: Schema;
 };
 
 type OpenApiDocument = {
@@ -25,7 +27,10 @@ type OpenApiDocument = {
       {
         responses: Record<
           string,
-          { content?: Record<string, { schema: Schema }> }
+          {
+            description?: string;
+            content?: Record<string, { schema: Schema }>;
+          }
         >;
         security?: Record<string, string[]>[];
       }
@@ -111,6 +116,67 @@ describe('API docs (e2e)', () => {
     const price = document.components.schemas.GiftView.properties?.price;
     expect(price?.nullable).toBe(true);
     expect(JSON.stringify(price)).toContain('#/components/schemas/PriceView');
+  });
+
+  describe('errors', () => {
+    const problem = { $ref: '#/components/schemas/ProblemDetailsView' };
+
+    // The statuses a route documents, each with a problem+json body.
+    function errorStatuses(path: string, method: string): string[] {
+      const { responses } = document.paths[path][method];
+      return Object.entries(responses)
+        .filter(([status]) => Number(status) >= 400)
+        .map(([status, response]) => {
+          expect(response.content).toEqual({
+            'application/problem+json': { schema: problem },
+          });
+          return status;
+        })
+        .sort();
+    }
+
+    it('describes the problem details body', () => {
+      const schema = document.components.schemas.ProblemDetailsView;
+
+      expect(schema.required?.sort()).toEqual(
+        ['instance', 'requestId', 'status', 'title', 'type'].sort(),
+      );
+      expect(schema.properties?.errors).toMatchObject({
+        type: 'object',
+        additionalProperties: { type: 'array', items: { type: 'string' } },
+      });
+    });
+
+    it('documents the errors each route can return', () => {
+      expect(errorStatuses('/v1/auth/sign-up', 'post')).toEqual([
+        '400',
+        '403',
+        '409',
+        '500',
+      ]);
+      expect(errorStatuses('/v1/auth/sign-in', 'post')).toEqual([
+        '400',
+        '401',
+        '403',
+        '500',
+      ]);
+      expect(errorStatuses('/v1/wishlists', 'get')).toEqual(['401', '500']);
+      expect(
+        errorStatuses('/v1/wishlists/{wishlistId}/gifts/{giftId}', 'patch'),
+      ).toEqual(['400', '401', '403', '404', '500']);
+    });
+
+    it('keeps route-specific descriptions', () => {
+      const { responses } = document.paths['/v1/auth/sign-in'].post;
+
+      expect(responses['401'].description).toBe('Wrong email or password');
+    });
+  });
+
+  it('describes the price amount format', () => {
+    const amount = document.components.schemas.PriceDto.properties?.amount;
+
+    expect(amount?.pattern).toBe('^(0|[1-9]\\d{0,9})(\\.\\d{1,2})?$');
   });
 
   it('describes the session cookie and the routes that need it', () => {

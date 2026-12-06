@@ -207,6 +207,19 @@ describe('CreateGiftDto', () => {
 
         expect(invalid).toEqual(['price.amount']);
       });
+
+      it('explains the format in words, not with the regex', async () => {
+        const dto = plainToInstance(CreateGiftDto, {
+          title: 'x',
+          price: { amount: '1.999', currency: 'EUR' },
+        });
+        const [error] = await validate(dto);
+        const [message] = Object.values(error.children?.[0].constraints ?? {});
+
+        expect(message).toBe(
+          'amount must be a decimal string with up to 10 whole digits and 2 decimal places, e.g. "199.90"',
+        );
+      });
     });
 
     describe('currency', () => {
