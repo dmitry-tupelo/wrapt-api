@@ -12,17 +12,21 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiCookieAuth } from '@nestjs/swagger';
+import { ApiProblemResponses } from '../errors/api-problem-responses.js';
 import { UserView } from '../users/user.view.js';
 import { CreateWishlistDto } from './dto/create-wishlist.dto.js';
 import { UpdateWishlistDto } from './dto/update-wishlist.dto.js';
 import { WishlistsService } from './wishlists.service.js';
 
 @ApiCookieAuth()
+// Every route here needs a session
+@ApiProblemResponses(401)
 @Controller('wishlists')
 export class WishlistsController {
   constructor(private readonly wishlistsService: WishlistsService) {}
 
   @Post()
+  @ApiProblemResponses(400, 403)
   createWishlist(
     @CurrentUser() user: UserView,
     @Body() dto: CreateWishlistDto,
@@ -36,6 +40,7 @@ export class WishlistsController {
   }
 
   @Get(':id')
+  @ApiProblemResponses(400, 404)
   getWishlistById(
     @CurrentUser() user: UserView,
     @Param('id', new ParseUUIDPipe({ version: 7 })) id: string,
@@ -44,6 +49,7 @@ export class WishlistsController {
   }
 
   @Patch(':id')
+  @ApiProblemResponses(400, 403, 404)
   updateWishlist(
     @CurrentUser() user: UserView,
     @Param('id', new ParseUUIDPipe({ version: 7 })) id: string,
@@ -53,6 +59,7 @@ export class WishlistsController {
   }
 
   @Delete(':id')
+  @ApiProblemResponses(400, 403, 404)
   @HttpCode(HttpStatus.NO_CONTENT)
   removeWishlist(
     @CurrentUser() user: UserView,

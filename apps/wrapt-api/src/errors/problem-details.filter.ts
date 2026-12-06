@@ -7,7 +7,7 @@ import {
 import { resolveRequestId } from '@app/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { IncomingMessage } from 'node:http';
-import { toProblemDetails } from './problem-details.js';
+import { PROBLEM_CONTENT_TYPE, toProblemDetails } from './problem-details.js';
 
 // Catches everything, including CSRF 403 and 404 thrown before routing
 @Catch()
@@ -48,7 +48,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       this.logger.error(exception);
     }
 
-    httpAdapter.setHeader(response, 'Content-Type', 'application/problem+json');
+    httpAdapter.setHeader(response, 'Content-Type', PROBLEM_CONTENT_TYPE);
     httpAdapter.reply(response, problem, problem.status);
   }
 }

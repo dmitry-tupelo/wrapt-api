@@ -17,6 +17,9 @@ export interface ProblemContext {
   requestId: string;
 }
 
+// RFC 9457 media type for error responses
+export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
+
 export const VALIDATION_FAILED_DETAIL = 'Request validation failed';
 export const INTERNAL_ERROR_DETAIL = 'An unexpected error occurred';
 
