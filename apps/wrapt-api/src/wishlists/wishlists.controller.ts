@@ -67,4 +67,24 @@ export class WishlistsController {
   ) {
     return this.wishlistsService.remove(user.id, id);
   }
+
+  @Post(':id/share-link')
+  @ApiProblemResponses(400, 403, 404)
+  @HttpCode(HttpStatus.OK)
+  rotateShareLink(
+    @CurrentUser() user: UserView,
+    @Param('id', new ParseUUIDPipe({ version: 7 })) id: string,
+  ) {
+    return this.wishlistsService.rotateShareLink(user.id, id);
+  }
+
+  @Delete(':id/share-link')
+  @ApiProblemResponses(400, 403, 404)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  revokeShareLink(
+    @CurrentUser() user: UserView,
+    @Param('id', new ParseUUIDPipe({ version: 7 })) id: string,
+  ) {
+    return this.wishlistsService.revokeShareLink(user.id, id);
+  }
 }

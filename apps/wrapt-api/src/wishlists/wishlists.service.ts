@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CreateWishlistDto } from './dto/create-wishlist.dto.js';
 import { UpdateWishlistDto } from './dto/update-wishlist.dto.js';
+import { generateShareToken } from './share-token.js';
 import { Wishlist } from './wishlist.entity.js';
 import { WishlistView } from './wishlist.view.js';
 
@@ -14,6 +15,7 @@ function toWishlistView(entity: Wishlist): WishlistView {
     occasion: entity.occasion,
     eventDate: entity.eventDate,
     visibility: entity.visibility,
+    shareToken: entity.shareToken,
     createdAt: entity.createdAt,
     updatedAt: entity.updatedAt,
   };
@@ -81,5 +83,24 @@ export class WishlistsService {
   async assertOwned(ownerId: string, id: string): Promise<void> {
     const found = await this.wishlists.exists({ where: { id, ownerId } });
     if (!found) throw new NotFoundException('Wishlist not found');
+  }
+
+  async rotateShareLink(ownerId: string, id: string): Promise<WishlistView> {
+    const wishlist = await this.wishlists.findOneBy({ ownerId, id });
+    if (!wishlist) throw new NotFoundException('Wishlist not found');
+
+    wishlist.shareToken = generateShareToken();
+
+    const savedWishlist = await this.wishlists.save(wishlist);
+
+    return toWishlistView(savedWishlist);
+  }
+
+  async revokeShareLink(ownerId: string, id: string): Promise<void> {
+    const result = await this.wishlists.update(
+      { ownerId, id },
+      { shareToken: null },
+    );
+    if (!result.affected) throw new NotFoundException('Wishlist not found');
   }
 }
