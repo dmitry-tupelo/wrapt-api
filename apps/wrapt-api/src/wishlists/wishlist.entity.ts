@@ -52,6 +52,9 @@ export class Wishlist {
   @Column({ type: 'date', nullable: true })
   eventDate!: string | null;
 
+  @Column({ type: 'text', nullable: true, unique: true })
+  shareToken!: string | null;
+
   @Column({ type: 'text', default: 'private' })
   visibility!: Visibility;
 

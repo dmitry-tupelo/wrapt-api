@@ -23,6 +23,8 @@ export class WishlistView {
   })
   eventDate!: string | null;
 
+  shareToken!: string | null;
+
   @ApiProperty({ enum: VISIBILITY, enumName: 'Visibility' })
   visibility!: Visibility;
   createdAt!: Date;

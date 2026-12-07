@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { SHARE_TOKEN_PATTERN } from '../src/wishlists/share-token.js';
 import { createTestApp, type TestApp } from './utils/create-test-app.js';
 import { expectProblem } from './utils/expect-problem.js';
 import { signedInUser } from './utils/signed-in-user.js';
@@ -17,6 +18,7 @@ type WishlistBody = {
   occasion: string;
   eventDate: string | null;
   visibility: string;
+  shareToken: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -74,6 +76,7 @@ describe('wishlists (e2e)', () => {
         occasion: 'other',
         eventDate: null,
         visibility: 'private',
+        shareToken: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
@@ -189,6 +192,99 @@ describe('wishlists (e2e)', () => {
     });
   });
 
+  describe('share link', () => {
+    function rotateShareLink(cookie: string, id: string) {
+      return http()
+        .post(`/v1/wishlists/${id}/share-link`)
+        .set('Cookie', cookie);
+    }
+
+    function revokeShareLink(cookie: string, id: string) {
+      return http()
+        .delete(`/v1/wishlists/${id}/share-link`)
+        .set('Cookie', cookie);
+    }
+
+    it('POST answers 200 with the list and a new token, and stores it', async () => {
+      const { cookie: alice } = await signedInUser(app);
+      const list = await createWishlist(alice);
+
+      const response = await rotateShareLink(alice, list.id);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        id: list.id,
+        title: list.title,
+        shareToken: expect.stringMatching(SHARE_TOKEN_PATTERN),
+      });
+      expect((await getWishlist(alice, list.id)).body.shareToken).toBe(
+        response.body.shareToken,
+      );
+    });
+
+    it('POST again replaces the token', async () => {
+      const { cookie: alice } = await signedInUser(app);
+      const list = await createWishlist(alice);
+
+      const first = await rotateShareLink(alice, list.id).expect(200);
+      const second = await rotateShareLink(alice, list.id).expect(200);
+
+      expect(second.body.shareToken).not.toBe(first.body.shareToken);
+      expect((await getWishlist(alice, list.id)).body.shareToken).toBe(
+        second.body.shareToken,
+      );
+    });
+
+    it('gives every list its own token', async () => {
+      const { cookie: alice } = await signedInUser(app);
+      const first = await createWishlist(alice);
+      const second = await createWishlist(alice);
+
+      const a = await rotateShareLink(alice, first.id).expect(200);
+      const b = await rotateShareLink(alice, second.id).expect(200);
+
+      expect(a.body.shareToken).not.toBe(b.body.shareToken);
+    });
+
+    it('DELETE answers 204 with no body, then the list has no token', async () => {
+      const { cookie: alice } = await signedInUser(app);
+      const list = await createWishlist(alice);
+      await rotateShareLink(alice, list.id).expect(200);
+
+      const response = await revokeShareLink(alice, list.id);
+
+      expect(response.status).toBe(204);
+      expect(response.text).toBe('');
+      expect((await getWishlist(alice, list.id)).body.shareToken).toBeNull();
+    });
+
+    it('DELETE answers 204 for a list that has no link', async () => {
+      const { cookie: alice } = await signedInUser(app);
+      const list = await createWishlist(alice);
+
+      const response = await revokeShareLink(alice, list.id);
+
+      expect(response.status).toBe(204);
+      expect((await getWishlist(alice, list.id)).body.shareToken).toBeNull();
+    });
+
+    it('another user can neither replace nor revoke the owner’s link', async () => {
+      const { cookie: alice } = await signedInUser(app);
+      const { cookie: bob } = await signedInUser(app);
+      const list = await createWishlist(alice);
+      const { body: shared } = await rotateShareLink(alice, list.id).expect(
+        200,
+      );
+
+      expectProblem(await rotateShareLink(bob, list.id), 404);
+      expectProblem(await revokeShareLink(bob, list.id), 404);
+
+      expect((await getWishlist(alice, list.id)).body.shareToken).toBe(
+        shared.shareToken,
+      );
+    });
+  });
+
   describe('another user’s list', () => {
     const calls = [
       ['GET', (cookie: string, id: string) => getWishlist(cookie, id)],
@@ -204,6 +300,16 @@ describe('wishlists (e2e)', () => {
         'DELETE',
         (cookie: string, id: string) =>
           http().delete(`/v1/wishlists/${id}`).set('Cookie', cookie),
+      ],
+      [
+        'POST share-link',
+        (cookie: string, id: string) =>
+          http().post(`/v1/wishlists/${id}/share-link`).set('Cookie', cookie),
+      ],
+      [
+        'DELETE share-link',
+        (cookie: string, id: string) =>
+          http().delete(`/v1/wishlists/${id}/share-link`).set('Cookie', cookie),
       ],
     ] as const;
 
@@ -250,6 +356,8 @@ describe('wishlists (e2e)', () => {
       ['GET', `/v1/wishlists/${MISSING_ID}`],
       ['PATCH', `/v1/wishlists/${MISSING_ID}`],
       ['DELETE', `/v1/wishlists/${MISSING_ID}`],
+      ['POST', `/v1/wishlists/${MISSING_ID}/share-link`],
+      ['DELETE', `/v1/wishlists/${MISSING_ID}/share-link`],
     ])('%s %s answers 401 without a session', async (method, path) => {
       const response = await http()
         [method.toLowerCase() as 'get' | 'post' | 'patch' | 'delete'](path)
@@ -258,15 +366,19 @@ describe('wishlists (e2e)', () => {
       expectProblem(response, 401);
     });
 
-    it.each(['GET', 'PATCH', 'DELETE'])(
-      '%s answers 400 for an id that is not a UUIDv7',
-      async (method) => {
+    it.each([
+      ['GET', '/v1/wishlists/abc'],
+      ['PATCH', '/v1/wishlists/abc'],
+      ['DELETE', '/v1/wishlists/abc'],
+      ['POST', '/v1/wishlists/abc/share-link'],
+      ['DELETE', '/v1/wishlists/abc/share-link'],
+    ])(
+      '%s %s answers 400 for an id that is not a UUIDv7',
+      async (method, path) => {
         const { cookie: alice } = await signedInUser(app);
 
         const response = await http()
-          [method.toLowerCase() as 'get' | 'patch' | 'delete'](
-            '/v1/wishlists/abc',
-          )
+          [method.toLowerCase() as 'get' | 'post' | 'patch' | 'delete'](path)
           .set('Cookie', alice)
           .send({ title: 'x' });
 
