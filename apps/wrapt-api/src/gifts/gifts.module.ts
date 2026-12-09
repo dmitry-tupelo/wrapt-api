@@ -9,5 +9,6 @@ import { GiftsService } from './gifts.service.js';
   imports: [TypeOrmModule.forFeature([Gift]), WishlistsModule],
   controllers: [GiftsController],
   providers: [GiftsService],
+  exports: [GiftsService],
 })
 export class GiftsModule {}

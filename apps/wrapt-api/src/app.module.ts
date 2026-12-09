@@ -12,6 +12,7 @@ import { ApiEnv, apiEnvSchema } from './config/env.js';
 import { createTypeOrmOptions } from './database/typeorm.options.js';
 import { ProblemDetailsFilter } from './errors/problem-details.filter.js';
 import { GiftsModule } from './gifts/gifts.module.js';
+import { SharedWishlistsModule } from './shared-wishlists/shared-wishlists.module.js';
 import { UsersModule } from './users/users.module.js';
 import { WishlistsModule } from './wishlists/wishlists.module.js';
 
@@ -55,6 +56,7 @@ import { WishlistsModule } from './wishlists/wishlists.module.js';
     UsersModule,
     WishlistsModule,
     GiftsModule,
+    SharedWishlistsModule,
   ],
   controllers: [AppController],
   providers: [
