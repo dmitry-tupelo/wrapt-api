@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { CreateWishlistDto } from './dto/create-wishlist.dto.js';
 import { UpdateWishlistDto } from './dto/update-wishlist.dto.js';
 import { generateShareToken } from './share-token.js';
@@ -102,5 +102,14 @@ export class WishlistsService {
       { shareToken: null },
     );
     if (!result.affected) throw new NotFoundException('Wishlist not found');
+  }
+
+  async findByShareToken(shareToken: string): Promise<WishlistView> {
+    const wishlist = await this.wishlists.findOneBy({
+      shareToken,
+      visibility: In(['public', 'link']),
+    });
+    if (!wishlist) throw new NotFoundException('Wishlist not found');
+    return toWishlistView(wishlist);
   }
 }

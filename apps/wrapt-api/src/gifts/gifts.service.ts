@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { WishlistView } from '../wishlists/wishlist.view.js';
 import { WishlistsService } from '../wishlists/wishlists.service.js';
 import { CreateGiftDto } from './dto/create-gift.dto.js';
 import { UpdateGiftDto } from './dto/update-gift.dto.js';
@@ -131,5 +132,15 @@ export class GiftsService {
 
     const result = await this.gifts.softDelete({ wishlistId, id });
     if (!result.affected) throw new NotFoundException('Gift not found');
+  }
+
+  // Does not check access: the caller must pass a wishlist it already resolved through an access check.
+  async findAllForWishlist(wishlist: WishlistView): Promise<GiftView[]> {
+    const gifts = await this.gifts.find({
+      where: { wishlistId: wishlist.id },
+      order: { priority: 'DESC', createdAt: 'DESC' },
+    });
+
+    return gifts.map((gift) => toGiftView(gift));
   }
 }

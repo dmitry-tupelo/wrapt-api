@@ -1233,6 +1233,64 @@
         ],
         "tags": ["Gifts"]
       }
+    },
+    "/v1/shared/{token}": {
+      "get": {
+        "operationId": "SharedWishlistsController_getSharedWishlist_v1",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedWishlistView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request failed validation: see `errors` by field",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or belongs to another user",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsView"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsView"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["SharedWishlists"]
+      }
     }
   },
   "info": {
@@ -1651,6 +1709,39 @@
             "maximum": 99
           }
         }
+      },
+      "SharedWishlistView": {
+        "type": "object",
+        "properties": {
+          "occasion": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Occasion"
+              }
+            ]
+          },
+          "eventDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "Date of the occasion, without time.",
+            "format": "date",
+            "example": "2027-03-14"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "gifts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftView"
+            }
+          }
+        },
+        "required": ["occasion", "eventDate", "title", "description", "gifts"]
       }
     }
   }
