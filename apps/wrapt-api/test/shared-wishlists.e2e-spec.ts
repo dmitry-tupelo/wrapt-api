@@ -199,8 +199,10 @@ describe('shared wishlists (e2e)', () => {
     });
 
     it('answers 404 for a private list, even with a live token', async () => {
-      const { cookie, wishlistId, token } = await sharedList();
-      await setVisibility(cookie, wishlistId, 'private');
+      // The link is created while the list is already private: switching
+      // visibility would reset the token, and the 404 would then come from
+      // the token lookup, not from the visibility check.
+      const { token } = await sharedList('private');
 
       expectProblem(await openShared(token), 404);
     });
@@ -236,6 +238,60 @@ describe('shared wishlists (e2e)', () => {
       ['a UUID', '01900000-0000-7000-8000-000000000000'],
     ])('answers 400 for a malformed token: %s', async (_case, token) => {
       expectProblem(await openShared(encodeURIComponent(token)), 400);
+    });
+  });
+
+  // The link is reset by PATCH /v1/wishlists/:id, but what matters is whether
+  // a guest can still open it, so these tests live here.
+  describe('PATCH /v1/wishlists/:id and the share link', () => {
+    it('resets the link when visibility changes, and it stays dead after switching back', async () => {
+      const { cookie, wishlistId, token } = await sharedList();
+
+      const { body: afterPrivate } = await setVisibility(
+        cookie,
+        wishlistId,
+        'private',
+      );
+      const { body: afterLink } = await setVisibility(
+        cookie,
+        wishlistId,
+        'link',
+      );
+
+      expect(afterPrivate.shareToken).toBeNull();
+      expect(afterLink.shareToken).toBeNull();
+      expectProblem(await openShared(token), 404);
+    });
+
+    it('resets the link on a switch between link and public too', async () => {
+      const { cookie, wishlistId, token } = await sharedList('link');
+
+      const { body } = await setVisibility(cookie, wishlistId, 'public');
+
+      expect(body.shareToken).toBeNull();
+      expectProblem(await openShared(token), 404);
+    });
+
+    it('keeps the link when the same visibility is sent', async () => {
+      const { cookie, wishlistId, token } = await sharedList('link');
+
+      const { body } = await setVisibility(cookie, wishlistId, 'link');
+
+      expect(body.shareToken).toBe(token);
+      await openShared(token).expect(200);
+    });
+
+    it('keeps the link when visibility is not sent', async () => {
+      const { cookie, wishlistId, token } = await sharedList();
+
+      const { body } = await http()
+        .patch(`/v1/wishlists/${wishlistId}`)
+        .set('Cookie', cookie)
+        .send({ title: 'Birthday 31' })
+        .expect(200);
+
+      expect(body.shareToken).toBe(token);
+      await openShared(token).expect(200);
     });
   });
 });

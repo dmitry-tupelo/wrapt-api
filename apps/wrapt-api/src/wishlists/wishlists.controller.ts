@@ -11,7 +11,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { ApiCookieAuth } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation } from '@nestjs/swagger';
 import { ApiProblemResponses } from '../errors/api-problem-responses.js';
 import { UserView } from '../users/user.view.js';
 import { CreateWishlistDto } from './dto/create-wishlist.dto.js';
@@ -49,6 +49,13 @@ export class WishlistsController {
   }
 
   @Patch(':id')
+  @ApiOperation({
+    description:
+      'Changing `visibility` to a different value resets `shareToken` to `null`: ' +
+      'the old link stops working, and a new one is created only by ' +
+      '`POST /v1/wishlists/{id}/share-link`. ' +
+      'Sending the current visibility, or no visibility, keeps the link.',
+  })
   @ApiProblemResponses(400, 403, 404)
   updateWishlist(
     @CurrentUser() user: UserView,

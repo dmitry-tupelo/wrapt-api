@@ -492,6 +492,7 @@
         "tags": ["Wishlists"]
       },
       "patch": {
+        "description": "Changing `visibility` to a different value resets `shareToken` to `null`: the old link stops working, and a new one is created only by `POST /v1/wishlists/{id}/share-link`. Sending the current visibility, or no visibility, keeps the link.",
         "operationId": "WishlistsController_updateWishlist_v1",
         "parameters": [
           {
@@ -580,6 +581,7 @@
             "cookie": []
           }
         ],
+        "summary": "",
         "tags": ["Wishlists"]
       },
       "delete": {

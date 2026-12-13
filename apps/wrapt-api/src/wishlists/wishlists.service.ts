@@ -61,6 +61,14 @@ export class WishlistsService {
   ): Promise<WishlistView> {
     const wishlist = await this.wishlists.findOneBy({ ownerId, id });
     if (!wishlist) throw new NotFoundException('Wishlist not found');
+
+    const isVisibilityChanged =
+      dto.visibility !== undefined && dto.visibility !== wishlist.visibility;
+
+    if (isVisibilityChanged) {
+      wishlist.shareToken = null;
+    }
+
     this.wishlists.merge(wishlist, {
       title: dto.title,
       description: dto.description,
