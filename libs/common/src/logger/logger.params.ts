@@ -11,8 +11,29 @@ export function resolveRequestId(
   return randomUUID();
 }
 
+export type LoggerOptions = {
+  /** Hides secrets in request URLs, such as tokens that work as keys. */
+  redactUrl?: (url: string) => string;
+};
+
+// The request as pino-std-serializers has already serialized it
+type SerializedRequest = { url?: string; params?: unknown };
+
+export function serializeRequest(
+  req: SerializedRequest,
+  redactUrl: (url: string) => string = (url) => url,
+): SerializedRequest {
+  if (typeof req.url === 'string') req.url = redactUrl(req.url);
+  // nestjs-pino mounts its middleware on every route, so params is always the
+  // path split into a `splat` array: a copy of the URL that would bypass
+  // redactUrl. Undefined fields are left out of the JSON line.
+  req.params = undefined;
+  return req;
+}
+
 export function createLoggerParams(
   env: Pick<BaseEnv, 'NODE_ENV' | 'LOG_LEVEL'>,
+  options: LoggerOptions = {},
 ) {
   return {
     pinoHttp: {
@@ -30,6 +51,10 @@ export function createLoggerParams(
         return requestId;
       },
       redact: ['req.headers.authorization', 'req.headers.cookie'],
+      serializers: {
+        req: (req: SerializedRequest) =>
+          serializeRequest(req, options.redactUrl),
+      },
     },
   } satisfies Params;
 }

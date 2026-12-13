@@ -12,6 +12,7 @@ import { ApiEnv, apiEnvSchema } from './config/env.js';
 import { createTypeOrmOptions } from './database/typeorm.options.js';
 import { ProblemDetailsFilter } from './errors/problem-details.filter.js';
 import { GiftsModule } from './gifts/gifts.module.js';
+import { redactShareToken } from './shared-wishlists/redact-share-token.js';
 import { SharedWishlistsModule } from './shared-wishlists/shared-wishlists.module.js';
 import { UsersModule } from './users/users.module.js';
 import { WishlistsModule } from './wishlists/wishlists.module.js';
@@ -25,10 +26,13 @@ import { WishlistsModule } from './wishlists/wishlists.module.js';
     LoggerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<ApiEnv, true>) =>
-        createLoggerParams({
-          NODE_ENV: config.get('NODE_ENV', { infer: true }),
-          LOG_LEVEL: config.get('LOG_LEVEL', { infer: true }),
-        }),
+        createLoggerParams(
+          {
+            NODE_ENV: config.get('NODE_ENV', { infer: true }),
+            LOG_LEVEL: config.get('LOG_LEVEL', { infer: true }),
+          },
+          { redactUrl: redactShareToken },
+        ),
     }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
