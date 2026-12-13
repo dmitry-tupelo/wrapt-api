@@ -1,5 +1,9 @@
 import { Environment, LogLevel } from '../config/env.schema.js';
-import { createLoggerParams, resolveRequestId } from './logger.params.js';
+import {
+  createLoggerParams,
+  resolveRequestId,
+  serializeRequest,
+} from './logger.params.js';
 
 describe('createLoggerParams', () => {
   it('uses LOG_LEVEL as pino level', () => {
@@ -37,6 +41,41 @@ describe('createLoggerParams', () => {
 
     expect(params.pinoHttp.redact).toContain('req.headers.authorization');
     expect(params.pinoHttp.redact).toContain('req.headers.cookie');
+  });
+
+  it('serializes requests with the given redactUrl', () => {
+    const params = createLoggerParams(
+      { NODE_ENV: Environment.Production, LOG_LEVEL: LogLevel.Warn },
+      { redactUrl: (url) => url.replace('secret', '***') },
+    );
+
+    expect(params.pinoHttp.serializers.req({ url: '/a/secret' })).toMatchObject(
+      { url: '/a/***' },
+    );
+  });
+});
+
+describe('serializeRequest', () => {
+  it('applies redactUrl to the url', () => {
+    const req = serializeRequest({ url: '/a/secret' }, (url) =>
+      url.replace('secret', '***'),
+    );
+
+    expect(req.url).toBe('/a/***');
+  });
+
+  it('keeps the url without redactUrl', () => {
+    expect(serializeRequest({ url: '/a/b' }).url).toBe('/a/b');
+  });
+
+  // params is the URL split by nestjs-pino's catch-all route: a second copy of it
+  it('drops params, which repeat the url', () => {
+    const req = serializeRequest({
+      url: '/a/b',
+      params: { splat: ['a', 'secret'] },
+    });
+
+    expect(JSON.stringify(req)).not.toContain('secret');
   });
 });
 
