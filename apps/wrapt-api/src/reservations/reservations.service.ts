@@ -1,0 +1,88 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import { Gift } from '../gifts/gift.entity.js';
+import { Wishlist } from '../wishlists/wishlist.entity.js';
+import { Reservation } from './reservation.entity.js';
+import { ReservationView } from './reservation.view.js';
+
+function toReservationView(entity: Reservation): ReservationView {
+  return {
+    id: entity.id,
+    giftId: entity.giftId,
+    createdAt: entity.createdAt,
+  };
+}
+
+@Injectable()
+export class ReservationsService {
+  constructor(
+    private readonly dataSource: DataSource,
+    @InjectRepository(Reservation)
+    private readonly reservations: Repository<Reservation>,
+  ) {}
+
+  async reserveGift(
+    userId: string,
+    shareToken: string,
+    giftId: string,
+  ): Promise<ReservationView> {
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const wishlist = await manager.findOneBy(Wishlist, {
+          shareToken,
+          visibility: 'link',
+        });
+        if (!wishlist) throw new NotFoundException('Wishlist not found');
+
+        if (wishlist.ownerId === userId)
+          throw new ForbiddenException('You cannot reserve your own gift', {
+            errorCode: 'own_gift',
+          });
+
+        const gift = await manager.findOne(Gift, {
+          where: { id: giftId, wishlistId: wishlist.id },
+          lock: { mode: 'pessimistic_write' },
+        });
+
+        if (!gift) throw new NotFoundException('Gift not found');
+
+        const reservationCount = await manager.count(Reservation, {
+          where: { giftId },
+        });
+        if (reservationCount >= gift.quantity)
+          throw new ConflictException('Gift already booked', {
+            errorCode: 'gift_fully_reserved',
+          });
+
+        const reservation = await manager.save(
+          manager.create(Reservation, { giftId, userId }),
+        );
+        return toReservationView(reservation);
+      });
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string; constraint?: string }).code ===
+          '23505' &&
+        (error.driverError as { constraint?: string }).constraint ===
+          'UQ_reservations_gift_id_user_id'
+      ) {
+        throw new ConflictException('You already have a reservation', {
+          errorCode: 'already_reserved',
+        });
+      }
+      throw error;
+    }
+  }
+
+  async cancel(userId: string, id: string): Promise<void> {
+    const result = await this.reservations.delete({ userId, id });
+    if (!result.affected) throw new NotFoundException('Reservation not found');
+  }
+}
