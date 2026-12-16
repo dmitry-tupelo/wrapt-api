@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { DataSource } from 'typeorm';
 import { generateShareToken } from '../src/wishlists/share-token.js';
 import { createTestApp, type TestApp } from './utils/create-test-app.js';
 import { expectProblem } from './utils/expect-problem.js';
@@ -11,8 +12,8 @@ type Visibility = 'private' | 'link' | 'public';
 // What this file is about: a signed-in friend reserves a gift through the
 // list's share link and can take the reservation back. The link decides
 // access, quantity caps the reservations, and the owner never reserves.
-// Concurrent reservations are covered separately: sequential requests here
-// cannot show whether the gift row is locked.
+// Most tests send requests one by one, which cannot show whether the gift row
+// is locked: the 'concurrent reservations' block sends them at once.
 describe('reservations (e2e)', () => {
   let testApp: TestApp;
   let app: INestApplication<App>;
@@ -221,6 +222,67 @@ describe('reservations (e2e)', () => {
       expectProblem(await reserve('not-a-token', giftId, friend.cookie), 400);
       expectProblem(await reserve(token, 'not-a-uuid', friend.cookie), 400);
     });
+  });
+
+  // Without the row lock on the gift, requests that arrive together all count
+  // the same free pieces and all insert. Each friend is a different person, so
+  // the unique (gift, user) pair cannot stop them: only the count can.
+  describe('concurrent reservations', () => {
+    async function signedInFriends(count: number) {
+      // Signed in up front: sign-in inside the race would spread the
+      // reservations out in time and hide it
+      return Promise.all(
+        Array.from({ length: count }, () => signedInUser(app)),
+      );
+    }
+
+    async function reserveAtOnce(
+      token: string,
+      giftId: string,
+      cookies: string[],
+    ) {
+      // Promise.all starts every request before awaiting any of them
+      return Promise.all(
+        cookies.map(async (cookie) => {
+          const response = await reserve(token, giftId, cookie);
+          return { status: response.status, code: response.body.code };
+        }),
+      );
+    }
+
+    async function reservationsInDatabase(giftId: string): Promise<number> {
+      // The responses are not enough: an extra row may land even if the API
+      // answers as expected
+      const [{ count }] = await app
+        .get(DataSource)
+        .query<{ count: string }[]>(
+          'SELECT count(*) FROM reservations WHERE gift_id = $1',
+          [giftId],
+        );
+      return Number(count);
+    }
+
+    it.each([
+      { quantity: 1, friends: 10 },
+      { quantity: 3, friends: 10 },
+    ])(
+      'gives $quantity of $friends simultaneous requests a reservation',
+      async ({ quantity, friends }) => {
+        const { giftId, token } = await sharedGift({ quantity });
+        const cookies = (await signedInFriends(friends)).map((f) => f.cookie);
+
+        const results = await reserveAtOnce(token, giftId, cookies);
+
+        // Which requests win is random: count the outcomes, not their order
+        const reserved = results.filter((r) => r.status === 201);
+        const refused = results.filter(
+          (r) => r.status === 409 && r.code === 'gift_fully_reserved',
+        );
+        expect(reserved).toHaveLength(quantity);
+        expect(refused).toHaveLength(friends - quantity);
+        expect(await reservationsInDatabase(giftId)).toBe(quantity);
+      },
+    );
   });
 
   describe('DELETE /v1/reservations/:id', () => {
