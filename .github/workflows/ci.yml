@@ -12,6 +12,11 @@ permissions:
 jobs:
     test:
         runs-on: ubuntu-latest
+        env:
+            # Testcontainers pulls postgres and its ryuk helper from Docker Hub, which
+            # rate-limits anonymous pulls per IP: shared GitHub runners hit 429.
+            # Google's public mirror serves the same Docker Hub images without that limit.
+            TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
         steps:
             - uses: actions/checkout@v7
             - uses: actions/setup-node@v7
