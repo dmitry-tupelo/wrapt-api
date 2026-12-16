@@ -1,3 +1,4 @@
+import { pino } from 'pino';
 import { Environment, LogLevel } from '../config/env.schema.js';
 import {
   createLoggerParams,
@@ -33,14 +34,36 @@ describe('createLoggerParams', () => {
     expect(params.pinoHttp.transport).toBe(undefined);
   });
 
-  it('redacts auth headers', () => {
+  // Runs a real pino with the configured paths, so a path that pino reads
+  // differently from what we meant fails here too
+  it('redacts credentials in request and response headers', () => {
     const params = createLoggerParams({
-      NODE_ENV: Environment.Development,
+      NODE_ENV: Environment.Production,
       LOG_LEVEL: LogLevel.Warn,
     });
+    let line = '';
+    const logger = pino(
+      { redact: params.pinoHttp.redact },
+      { write: (chunk: string) => (line += chunk) },
+    );
 
-    expect(params.pinoHttp.redact).toContain('req.headers.authorization');
-    expect(params.pinoHttp.redact).toContain('req.headers.cookie');
+    logger.info({
+      req: {
+        headers: { authorization: 'Bearer secret-1', cookie: 'sid=secret-2' },
+      },
+      res: {
+        headers: {
+          'set-cookie': '__Host-sid=secret-3; Path=/; HttpOnly; Secure',
+          'x-request-id': 'abc',
+        },
+      },
+    });
+
+    expect(line).not.toContain('secret');
+    expect(JSON.parse(line)).toMatchObject({
+      req: { headers: { authorization: '[Redacted]', cookie: '[Redacted]' } },
+      res: { headers: { 'set-cookie': '[Redacted]', 'x-request-id': 'abc' } },
+    });
   });
 
   it('serializes requests with the given redactUrl', () => {

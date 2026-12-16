@@ -50,7 +50,13 @@ export function createLoggerParams(
         res.setHeader('X-Request-Id', requestId);
         return requestId;
       },
-      redact: ['req.headers.authorization', 'req.headers.cookie'],
+      // set-cookie carries the session id after sign-in: whoever reads the
+      // logs could sign in as the user
+      redact: [
+        'req.headers.authorization',
+        'req.headers.cookie',
+        'res.headers["set-cookie"]',
+      ],
       serializers: {
         req: (req: SerializedRequest) =>
           serializeRequest(req, options.redactUrl),
