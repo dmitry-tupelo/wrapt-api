@@ -16,6 +16,15 @@ describe('redactShareToken', () => {
     );
   });
 
+  // Reservations live under the shared list: only the token segment goes
+  it('hides the token in a longer path and keeps the rest', () => {
+    const giftId = '01a28083-e440-72f4-a2ab-7b6921c7022a';
+
+    expect(
+      redactShareToken(`/v1/shared/abc/gifts/${giftId}/reservations`),
+    ).toBe(`/v1/shared/[REDACTED]/gifts/${giftId}/reservations`);
+  });
+
   it('hides a malformed token too', () => {
     expect(redactShareToken('/v1/shared/not-quite-a-token')).toBe(
       '/v1/shared/[REDACTED]',
