@@ -1888,6 +1888,71 @@
           }
         }
       },
+      "SharedGiftView": {
+        "type": "object",
+        "properties": {
+          "priority": {
+            "description": "1 is low, 3 is high.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Priority"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "price": {
+            "nullable": true,
+            "description": "Null when the gift has no price.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PriceView"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "availableQuantity": {
+            "type": "number",
+            "nullable": true,
+            "description": "null - public visibility"
+          }
+        },
+        "required": [
+          "priority",
+          "id",
+          "title",
+          "url",
+          "description",
+          "quantity",
+          "price",
+          "createdAt",
+          "updatedAt",
+          "availableQuantity"
+        ]
+      },
       "SharedWishlistView": {
         "type": "object",
         "properties": {
@@ -1915,7 +1980,7 @@
           "gifts": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/GiftView"
+              "$ref": "#/components/schemas/SharedGiftView"
             }
           }
         },

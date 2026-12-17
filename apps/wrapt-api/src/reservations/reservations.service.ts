@@ -85,4 +85,18 @@ export class ReservationsService {
     const result = await this.reservations.delete({ userId, id });
     if (!result.affected) throw new NotFoundException('Reservation not found');
   }
+
+  async countByGiftIds(giftIds: string[]): Promise<Map<string, number>> {
+    if (giftIds.length === 0) return new Map();
+
+    const rows = await this.reservations
+      .createQueryBuilder('reservation')
+      .select('reservation.giftId', 'giftId')
+      .addSelect('COUNT(*)::int', 'count')
+      .where('reservation.giftId IN (:...ids)', { ids: giftIds })
+      .groupBy('reservation.giftId')
+      .getRawMany<{ giftId: string; count: number }>();
+
+    return new Map(rows.map((r) => [r.giftId, r.count]));
+  }
 }
