@@ -92,6 +92,26 @@ describe('shared wishlists (e2e)', () => {
     return { cookie, wishlistId, token };
   }
 
+  // A new friend signs in and reserves one unit of the gift.
+  async function reserveAsFriend(token: string, giftId: string) {
+    const friend = await signedInUser(app);
+    await http()
+      .post(`/v1/shared/${token}/gifts/${giftId}/reservations`)
+      .set('Cookie', friend.cookie)
+      .expect(201);
+  }
+
+  async function availableQuantities(
+    token: string,
+  ): Promise<Record<string, number | null>> {
+    const { body } = await openShared(token).expect(200);
+    const gifts = body.gifts as {
+      title: string;
+      availableQuantity: number | null;
+    }[];
+    return Object.fromEntries(gifts.map((g) => [g.title, g.availableQuantity]));
+  }
+
   describe('GET /v1/shared/:token', () => {
     it('shows a guest the list and its gifts, without internal fields', async () => {
       const { cookie } = await signedInUser(app);
@@ -130,6 +150,7 @@ describe('shared wishlists (e2e)', () => {
             price: { amount: '199.90', currency: 'EUR' },
             createdAt: expect.any(String),
             updatedAt: expect.any(String),
+            availableQuantity: 1,
           },
         ],
       });
@@ -238,6 +259,76 @@ describe('shared wishlists (e2e)', () => {
       ['a UUID', '01900000-0000-7000-8000-000000000000'],
     ])('answers 400 for a malformed token: %s', async (_case, token) => {
       expectProblem(await openShared(encodeURIComponent(token)), 400);
+    });
+  });
+
+  // The guest sees how many units are still free, never who reserved them.
+  describe('GET /v1/shared/:token, available quantity', () => {
+    it('counts the reservations of each gift separately', async () => {
+      const { cookie, wishlistId, token } = await sharedList();
+      const headphones = await createGift(cookie, wishlistId, {
+        title: 'Headphones',
+        quantity: 3,
+      });
+      const mugs = await createGift(cookie, wishlistId, {
+        title: 'Mug',
+        quantity: 2,
+      });
+      await createGift(cookie, wishlistId, { title: 'Book', quantity: 2 });
+      await reserveAsFriend(token, headphones.id);
+      await reserveAsFriend(token, headphones.id);
+      await reserveAsFriend(token, mugs.id);
+
+      expect(await availableQuantities(token)).toEqual({
+        Headphones: 1,
+        Mug: 1,
+        Book: 2,
+      });
+    });
+
+    it('does not count reservations of a gift in another list', async () => {
+      const { cookie, wishlistId, token } = await sharedList();
+      await createGift(cookie, wishlistId, { title: 'Headphones' });
+      const otherList = await createWishlist(cookie);
+      const otherToken = await rotateShareLink(cookie, otherList);
+      const otherGift = await createGift(cookie, otherList, {
+        title: 'Headphones',
+      });
+      await reserveAsFriend(otherToken, otherGift.id);
+
+      expect(await availableQuantities(token)).toEqual({ Headphones: 1 });
+    });
+
+    it('shows 0, not a negative number, when the owner lowered the quantity below the reservations', async () => {
+      const { cookie, wishlistId, token } = await sharedList();
+      const gift = await createGift(cookie, wishlistId, {
+        title: 'Headphones',
+        quantity: 2,
+      });
+      await reserveAsFriend(token, gift.id);
+      await reserveAsFriend(token, gift.id);
+      await http()
+        .patch(`/v1/wishlists/${wishlistId}/gifts/${gift.id}`)
+        .set('Cookie', cookie)
+        .send({ quantity: 1 })
+        .expect(200);
+
+      expect(await availableQuantities(token)).toEqual({ Headphones: 0 });
+    });
+
+    it('shows null for a public list, even with reservations left from when it was shared by link', async () => {
+      const { cookie, wishlistId, token } = await sharedList('link');
+      const gift = await createGift(cookie, wishlistId, {
+        title: 'Headphones',
+      });
+      await reserveAsFriend(token, gift.id);
+      // Switching visibility resets the link, so a new one is created.
+      await setVisibility(cookie, wishlistId, 'public');
+      const publicToken = await rotateShareLink(cookie, wishlistId);
+
+      expect(await availableQuantities(publicToken)).toEqual({
+        Headphones: null,
+      });
     });
   });
 
