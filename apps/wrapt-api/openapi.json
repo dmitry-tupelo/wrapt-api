@@ -1238,6 +1238,7 @@
     },
     "/v1/shared/{token}": {
       "get": {
+        "description": "Opens a list by its share link. Works without a session; with one, each gift also shows your own reservation.",
         "operationId": "SharedWishlistsController_getSharedWishlist_v1",
         "parameters": [
           {
@@ -1291,6 +1292,13 @@
             }
           }
         },
+        "security": [
+          {},
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "",
         "tags": ["SharedWishlists"]
       }
     },
@@ -1888,6 +1896,19 @@
           }
         }
       },
+      "MyReservationView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": ["id", "createdAt"]
+      },
       "SharedGiftView": {
         "type": "object",
         "properties": {
@@ -1938,6 +1959,16 @@
             "type": "number",
             "nullable": true,
             "description": "null - public visibility"
+          },
+          "myReservation": {
+            "nullable": true,
+            "description": "Your own reservation of this gift, to cancel it.\nnull - no session, no reservation of yours, or public visibility",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MyReservationView"
+              }
+            ]
           }
         },
         "required": [
@@ -1950,7 +1981,8 @@
           "price",
           "createdAt",
           "updatedAt",
-          "availableQuantity"
+          "availableQuantity",
+          "myReservation"
         ]
       },
       "SharedWishlistView": {

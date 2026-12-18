@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { GiftView } from '../gifts/gift.view.js';
 import { GiftsService } from '../gifts/gifts.service.js';
+import { MyReservationView } from '../reservations/reservation.view.js';
 import { ReservationsService } from '../reservations/reservations.service.js';
+import { UserView } from '../users/user.view.js';
 import { WishlistView } from '../wishlists/wishlist.view.js';
 import { WishlistsService } from '../wishlists/wishlists.service.js';
 import { SharedGiftView } from './shared-gift.view.js';
@@ -10,6 +12,7 @@ import { SharedWishlistView } from './shared-wishlist.view.js';
 function toSharedGiftView(
   gift: GiftView,
   reservedCount: number | null,
+  myReservation: MyReservationView | null,
 ): SharedGiftView {
   return {
     id: gift.id,
@@ -25,6 +28,7 @@ function toSharedGiftView(
       reservedCount !== null
         ? Math.max(0, gift.quantity - reservedCount)
         : null,
+    myReservation,
   };
 }
 
@@ -49,12 +53,23 @@ export class SharedWishlistsService {
     private readonly reservations: ReservationsService,
   ) {}
 
-  async findByToken(shareToken: string): Promise<SharedWishlistView> {
+  async findByToken(
+    shareToken: string,
+    user: UserView | null,
+  ): Promise<SharedWishlistView> {
     const wishlist = await this.wishlists.findByShareToken(shareToken);
     const gifts = await this.gifts.findAllForWishlist(wishlist);
     let counts: Map<string, number> | null = null;
+    let myReservations: Map<string, MyReservationView> | null = null;
     if (wishlist.visibility === 'link') {
       counts = await this.reservations.countByGiftIds(
+        gifts.map((item) => item.id),
+      );
+    }
+
+    if (user && wishlist.visibility === 'link') {
+      myReservations = await this.reservations.findOwnByGiftIds(
+        user.id,
         gifts.map((item) => item.id),
       );
     }
@@ -63,6 +78,7 @@ export class SharedWishlistsService {
       toSharedGiftView(
         gift,
         counts === null ? null : (counts.get(gift.id) ?? 0),
+        myReservations?.get(gift.id) ?? null,
       ),
     );
 

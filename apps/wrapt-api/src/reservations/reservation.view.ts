@@ -3,3 +3,8 @@ export class ReservationView {
   giftId!: string;
   createdAt!: Date;
 }
+
+export class MyReservationView {
+  id!: string;
+  createdAt!: Date;
+}

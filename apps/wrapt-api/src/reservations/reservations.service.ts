@@ -5,11 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import { DataSource, In, QueryFailedError, Repository } from 'typeorm';
 import { Gift } from '../gifts/gift.entity.js';
 import { Wishlist } from '../wishlists/wishlist.entity.js';
 import { Reservation } from './reservation.entity.js';
-import { ReservationView } from './reservation.view.js';
+import { MyReservationView, ReservationView } from './reservation.view.js';
 
 function toReservationView(entity: Reservation): ReservationView {
   return {
@@ -98,5 +98,25 @@ export class ReservationsService {
       .getRawMany<{ giftId: string; count: number }>();
 
     return new Map(rows.map((r) => [r.giftId, r.count]));
+  }
+
+  async findOwnByGiftIds(
+    userId: string,
+    giftIds: string[],
+  ): Promise<Map<string, MyReservationView>> {
+    if (giftIds.length === 0) return new Map();
+
+    const reservations = await this.reservations.find({
+      where: {
+        userId,
+        giftId: In(giftIds),
+      },
+    });
+    return new Map(
+      reservations.map((item) => [
+        item.giftId,
+        { id: item.id, createdAt: item.createdAt },
+      ]),
+    );
   }
 }
