@@ -4,13 +4,14 @@ import type { App } from 'supertest/types.js';
 import { generateShareToken } from '../src/wishlists/share-token.js';
 import { createTestApp, type TestApp } from './utils/create-test-app.js';
 import { expectProblem } from './utils/expect-problem.js';
-import { signedInUser } from './utils/signed-in-user.js';
+import { SESSION_COOKIE, signedInUser } from './utils/signed-in-user.js';
 
 type Visibility = 'private' | 'link' | 'public';
 
 // What this file is about: a guest without a session opens a list by its share
 // token, sees only what a guest may see, and gets the same 404 as for a list
-// that does not exist whenever the link no longer grants access.
+// that does not exist whenever the link no longer grants access. A signed-in
+// friend opens the same route and also sees which reservations are theirs.
 describe('shared wishlists (e2e)', () => {
   let testApp: TestApp;
   let app: INestApplication<App>;
@@ -28,9 +29,13 @@ describe('shared wishlists (e2e)', () => {
     return request(app.getHttpServer());
   }
 
-  // No Cookie header anywhere: every request here is made as a guest.
+  // No Cookie header: the request is made as a guest.
   function openShared(token: string) {
     return http().get(`/v1/shared/${token}`);
+  }
+
+  function openSharedAs(cookie: string, token: string) {
+    return http().get(`/v1/shared/${token}`).set('Cookie', cookie);
   }
 
   async function createWishlist(
@@ -92,13 +97,34 @@ describe('shared wishlists (e2e)', () => {
     return { cookie, wishlistId, token };
   }
 
+  function reserve(cookie: string, token: string, giftId: string) {
+    return http()
+      .post(`/v1/shared/${token}/gifts/${giftId}/reservations`)
+      .set('Cookie', cookie)
+      .expect(201)
+      .then((response) => response.body as { id: string; createdAt: string });
+  }
+
   // A new friend signs in and reserves one unit of the gift.
   async function reserveAsFriend(token: string, giftId: string) {
     const friend = await signedInUser(app);
-    await http()
-      .post(`/v1/shared/${token}/gifts/${giftId}/reservations`)
-      .set('Cookie', friend.cookie)
-      .expect(201);
+    await reserve(friend.cookie, token, giftId);
+  }
+
+  // Gift title -> myReservation, as the given caller sees the list.
+  async function myReservations(
+    token: string,
+    cookie?: string,
+  ): Promise<Record<string, unknown>> {
+    const response = cookie
+      ? await openSharedAs(cookie, token)
+      : await openShared(token);
+    expect(response.status).toBe(200);
+    const gifts = response.body.gifts as {
+      title: string;
+      myReservation: unknown;
+    }[];
+    return Object.fromEntries(gifts.map((g) => [g.title, g.myReservation]));
   }
 
   async function availableQuantities(
@@ -151,6 +177,7 @@ describe('shared wishlists (e2e)', () => {
             createdAt: expect.any(String),
             updatedAt: expect.any(String),
             availableQuantity: 1,
+            myReservation: null,
           },
         ],
       });
@@ -330,6 +357,109 @@ describe('shared wishlists (e2e)', () => {
         Headphones: null,
       });
     });
+  });
+
+  // The route stays open to guests; a session only adds the caller's own
+  // reservation, so a friend can cancel it from the list page.
+  describe('GET /v1/shared/:token, my reservation', () => {
+    it('shows a signed-in friend their own reservation, and its id cancels it', async () => {
+      const { cookie, wishlistId, token } = await sharedList();
+      await createGift(cookie, wishlistId, { title: 'Headphones' });
+      const book = await createGift(cookie, wishlistId, { title: 'Book' });
+      const friend = await signedInUser(app);
+      const reservation = await reserve(friend.cookie, token, book.id);
+
+      expect(await myReservations(token, friend.cookie)).toEqual({
+        Headphones: null,
+        Book: { id: reservation.id, createdAt: reservation.createdAt },
+      });
+
+      await http()
+        .delete(`/v1/reservations/${reservation.id}`)
+        .set('Cookie', friend.cookie)
+        .expect(204);
+      expect(await myReservations(token, friend.cookie)).toEqual({
+        Headphones: null,
+        Book: null,
+      });
+    });
+
+    it("does not show another friend's reservation as mine, but counts it", async () => {
+      const { cookie, wishlistId, token } = await sharedList();
+      const gift = await createGift(cookie, wishlistId, {
+        title: 'Headphones',
+        quantity: 2,
+      });
+      await reserveAsFriend(token, gift.id);
+      const friend = await signedInUser(app);
+
+      const { body } = await openSharedAs(friend.cookie, token).expect(200);
+
+      expect(body.gifts).toMatchObject([
+        { title: 'Headphones', availableQuantity: 1, myReservation: null },
+      ]);
+    });
+
+    it('shows a guest null, even on a reserved gift', async () => {
+      const { cookie, wishlistId, token } = await sharedList();
+      const gift = await createGift(cookie, wishlistId, {
+        title: 'Headphones',
+      });
+      await reserveAsFriend(token, gift.id);
+
+      expect(await myReservations(token)).toEqual({ Headphones: null });
+    });
+
+    it('shows the owner null: they never see who reserved', async () => {
+      const { cookie, wishlistId, token } = await sharedList();
+      const gift = await createGift(cookie, wishlistId, {
+        title: 'Headphones',
+      });
+      await reserveAsFriend(token, gift.id);
+
+      expect(await myReservations(token, cookie)).toEqual({ Headphones: null });
+    });
+
+    it('shows null for a public list, even with my reservation left from when it was shared by link', async () => {
+      const { cookie, wishlistId, token } = await sharedList('link');
+      const gift = await createGift(cookie, wishlistId, {
+        title: 'Headphones',
+      });
+      const friend = await signedInUser(app);
+      await reserve(friend.cookie, token, gift.id);
+      // Switching visibility resets the link, so a new one is created.
+      await setVisibility(cookie, wishlistId, 'public');
+      const publicToken = await rotateShareLink(cookie, wishlistId);
+
+      expect(await myReservations(publicToken, friend.cookie)).toEqual({
+        Headphones: null,
+      });
+    });
+
+    it.each([
+      ['an unknown session id', async () => `${SESSION_COOKIE}=not-a-session`],
+      [
+        'the cookie of a signed-out session',
+        async () => {
+          const { cookie } = await signedInUser(app);
+          await http()
+            .post('/v1/auth/sign-out')
+            .set('Cookie', cookie)
+            .expect(204);
+          return cookie;
+        },
+      ],
+    ])(
+      'treats %s as a guest, not as a 401',
+      async (_case, staleCookie: () => Promise<string>) => {
+        const { cookie, wishlistId, token } = await sharedList();
+        await createGift(cookie, wishlistId, { title: 'Headphones' });
+
+        expect(await myReservations(token, await staleCookie())).toEqual({
+          Headphones: null,
+        });
+      },
+    );
   });
 
   // The link is reset by PATCH /v1/wishlists/:id, but what matters is whether
