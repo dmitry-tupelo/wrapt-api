@@ -285,6 +285,146 @@ describe('reservations (e2e)', () => {
     );
   });
 
+  describe('GET /v1/reservations', () => {
+    function myReservations(cookie?: string) {
+      const req = http().get('/v1/reservations');
+      return cookie ? req.set('Cookie', cookie) : req;
+    }
+
+    it('lists your reservations with the gift and its list', async () => {
+      const owner = await signedInUser(app);
+      const wishlist = await http()
+        .post('/v1/wishlists')
+        .set('Cookie', owner.cookie)
+        .send({
+          title: 'Birthday 30',
+          visibility: 'link',
+          occasion: 'birthday',
+          eventDate: '2027-03-14',
+        })
+        .expect(201);
+      const wishlistId = (wishlist.body as { id: string }).id;
+      const giftId = await createGift(owner.cookie, wishlistId, {
+        title: 'Headphones',
+        url: 'https://shop.example/headphones',
+        description: 'Over-ear, black',
+        price: { amount: '199.90', currency: 'EUR' },
+        quantity: 2,
+      });
+      const token = await rotateShareLink(owner.cookie, wishlistId);
+      const friend = await signedInUser(app);
+      const id = await reservationId(token, giftId, friend.cookie);
+
+      const response = await myReservations(friend.cookie).expect(200);
+
+      // toEqual: fields outside the white list (description, priority,
+      // shareToken, visibility) must not leak into the answer
+      expect(response.body).toEqual([
+        {
+          id,
+          createdAt: expect.any(String),
+          gift: {
+            id: giftId,
+            title: 'Headphones',
+            url: 'https://shop.example/headphones',
+            price: { amount: '199.90', currency: 'EUR' },
+            quantity: 2,
+          },
+          wishlist: {
+            id: wishlistId,
+            title: 'Birthday 30',
+            occasion: 'birthday',
+            eventDate: '2027-03-14',
+          },
+        },
+      ]);
+    });
+
+    it('shows only your own reservations', async () => {
+      const first = await sharedGift();
+      const second = await sharedGift();
+      const friend = await signedInUser(app);
+      const another = await signedInUser(app);
+      const stranger = await signedInUser(app);
+      const mine = await reservationId(
+        first.token,
+        first.giftId,
+        friend.cookie,
+      );
+      await reservationId(second.token, second.giftId, another.cookie);
+
+      const friendList = await myReservations(friend.cookie).expect(200);
+      const strangerList = await myReservations(stranger.cookie).expect(200);
+
+      expect((friendList.body as { id: string }[]).map((r) => r.id)).toEqual([
+        mine,
+      ]);
+      expect(strangerList.body).toEqual([]);
+    });
+
+    it('puts the newest reservation first', async () => {
+      const first = await sharedGift();
+      const second = await sharedGift();
+      const friend = await signedInUser(app);
+      const older = await reservationId(
+        first.token,
+        first.giftId,
+        friend.cookie,
+      );
+      const newer = await reservationId(
+        second.token,
+        second.giftId,
+        friend.cookie,
+      );
+
+      const response = await myReservations(friend.cookie).expect(200);
+
+      expect((response.body as { id: string }[]).map((r) => r.id)).toEqual([
+        newer,
+        older,
+      ]);
+    });
+
+    it('hides a reservation whose gift the owner deleted', async () => {
+      const { owner, wishlistId, giftId, token } = await sharedGift();
+      const kept = await createGift(owner.cookie, wishlistId, {
+        title: 'Book',
+      });
+      const friend = await signedInUser(app);
+      await reservationId(token, giftId, friend.cookie);
+      const keptReservation = await reservationId(token, kept, friend.cookie);
+      await http()
+        .delete(`/v1/wishlists/${wishlistId}/gifts/${giftId}`)
+        .set('Cookie', owner.cookie)
+        .expect(204);
+
+      const response = await myReservations(friend.cookie).expect(200);
+
+      expect((response.body as { id: string }[]).map((r) => r.id)).toEqual([
+        keptReservation,
+      ]);
+    });
+
+    it('keeps a reservation after the owner resets the link, without the new link', async () => {
+      const { owner, wishlistId, giftId, token } = await sharedGift();
+      const friend = await signedInUser(app);
+      const id = await reservationId(token, giftId, friend.cookie);
+      const newToken = await rotateShareLink(owner.cookie, wishlistId);
+
+      const response = await myReservations(friend.cookie).expect(200);
+
+      expect((response.body as { id: string }[]).map((r) => r.id)).toEqual([
+        id,
+      ]);
+      // The link is a key: the reservation must not hand out the new one
+      expect(JSON.stringify(response.body)).not.toContain(newToken);
+    });
+
+    it('requires a session', async () => {
+      expectProblem(await myReservations(), 401);
+    });
+  });
+
   describe('DELETE /v1/reservations/:id', () => {
     it('cancels a reservation and frees the piece', async () => {
       const { giftId, token } = await sharedGift();
