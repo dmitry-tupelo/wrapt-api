@@ -5,17 +5,62 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, QueryFailedError, Repository } from 'typeorm';
+import {
+  DataSource,
+  In,
+  IsNull,
+  Not,
+  QueryFailedError,
+  Repository,
+} from 'typeorm';
 import { Gift } from '../gifts/gift.entity.js';
 import { Wishlist } from '../wishlists/wishlist.entity.js';
 import { Reservation } from './reservation.entity.js';
-import { MyReservationView, ReservationView } from './reservation.view.js';
+import {
+  MyReservationView,
+  ReservationListItemView,
+  ReservationView,
+} from './reservation.view.js';
 
 function toReservationView(entity: Reservation): ReservationView {
   return {
     id: entity.id,
     giftId: entity.giftId,
     createdAt: entity.createdAt,
+  };
+}
+
+function toReservationListItemView(
+  reservation: Reservation,
+): ReservationListItemView {
+  const gift = reservation.gift;
+  const wishlist = gift?.wishlist;
+
+  if (!gift || !wishlist) {
+    throw new Error(
+      `Reservation ${reservation.id} loaded without its gift or wishlist`,
+    );
+  }
+
+  return {
+    id: reservation.id,
+    createdAt: reservation.createdAt,
+    gift: {
+      id: gift.id,
+      title: gift.title,
+      url: gift.url,
+      price:
+        gift.priceAmount !== null && gift.priceCurrency !== null
+          ? { amount: gift.priceAmount, currency: gift.priceCurrency }
+          : null,
+      quantity: gift.quantity,
+    },
+    wishlist: {
+      id: wishlist.id,
+      title: wishlist.title,
+      occasion: wishlist.occasion,
+      eventDate: wishlist.eventDate,
+    },
   };
 }
 
@@ -118,5 +163,15 @@ export class ReservationsService {
         { id: item.id, createdAt: item.createdAt },
       ]),
     );
+  }
+
+  async findMine(userId: string): Promise<ReservationListItemView[]> {
+    const rows = await this.reservations.find({
+      where: { userId, gift: { id: Not(IsNull()) } },
+      relations: { gift: { wishlist: true } },
+      order: { createdAt: 'DESC' },
+    });
+
+    return rows.map((item) => toReservationListItemView(item));
   }
 }

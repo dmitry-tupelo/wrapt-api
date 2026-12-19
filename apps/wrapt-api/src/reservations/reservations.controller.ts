@@ -2,6 +2,7 @@ import { CurrentUser } from '@nestjs/authentication';
 import {
   Controller,
   Delete,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -63,5 +64,11 @@ export class ReservationsController {
     @Param('id', new ParseUUIDPipe({ version: 7 })) id: string,
   ) {
     return this.reservationsService.cancel(user.id, id);
+  }
+
+  @Get('reservations')
+  @ApiOperation({ description: 'Your reservations, newest first.' })
+  findMyReservations(@CurrentUser() user: UserView) {
+    return this.reservationsService.findMine(user.id);
   }
 }

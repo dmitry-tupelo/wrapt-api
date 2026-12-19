@@ -1477,6 +1477,55 @@
         ],
         "tags": ["Reservations"]
       }
+    },
+    "/v1/reservations": {
+      "get": {
+        "description": "Your reservations, newest first.",
+        "operationId": "ReservationsController_findMyReservations_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReservationListItemView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsView"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "",
+        "tags": ["Reservations"]
+      }
     }
   },
   "info": {
@@ -2033,6 +2082,80 @@
           }
         },
         "required": ["id", "giftId", "createdAt"]
+      },
+      "ReservationGiftView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "price": {
+            "nullable": true,
+            "description": "Null when the gift has no price.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PriceView"
+              }
+            ]
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": ["id", "title", "url", "price", "quantity"]
+      },
+      "ReservationWishlistView": {
+        "type": "object",
+        "properties": {
+          "occasion": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Occasion"
+              }
+            ]
+          },
+          "eventDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "Date of the occasion, without time.",
+            "format": "date",
+            "example": "2027-03-14"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["occasion", "eventDate", "id", "title"]
+      },
+      "ReservationListItemView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gift": {
+            "$ref": "#/components/schemas/ReservationGiftView"
+          },
+          "wishlist": {
+            "$ref": "#/components/schemas/ReservationWishlistView"
+          }
+        },
+        "required": ["id", "createdAt", "gift", "wishlist"]
       }
     }
   }
